@@ -9,6 +9,17 @@ const detailPrompt =
 const fullPrompt = "Full screen again. Use full-screen coordinates.";
 const desktopTool = (client) =>
   modelTool(client, typeof client.zoom === "function" ? zoomInstructions : "");
+const detailActions = [
+  "wait",
+  "move",
+  "click",
+  "double_click",
+  "right_click",
+  "label",
+  "box",
+  "line",
+];
+class InvalidDetailBatch extends Error {}
 
 function validRegion(region) {
   const { x, y, w, h } = region ?? {};
@@ -71,13 +82,8 @@ function translate(step, crop, bounds) {
   if (step.action === "wait") return step;
   const { x, y, w, h } = crop;
   const mark = ["box", "line"].includes(step.action);
-  if (
-    !mark &&
-    !["move", "click", "double_click", "right_click", "label"].includes(
-      step.action,
-    )
-  )
-    throw Error("Unsupported action");
+  if (!detailActions.includes(step.action))
+    throw new InvalidDetailBatch("Unsupported action");
   if (![step.x, step.y].every(Number.isFinite)) throw Error("Invalid position");
   const point = {
     ...step,
@@ -105,6 +111,10 @@ class View {
   constructor(client) {
     this.#client = client;
     this.count = 0;
+  }
+
+  get canZoom() {
+    return !!this.#source && !this.region && this.count < 3;
   }
 
   async read(current, box) {
@@ -155,9 +165,7 @@ class View {
       const step = batch[0];
       if (
         batch.length !== 1 ||
-        this.region ||
-        !this.#source ||
-        this.count >= 3 ||
+        !this.canZoom ||
         step.effect !== "none" ||
         Object.keys(step).some(
           (k) => !["action", "x", "y", "w", "h", "effect"].includes(k),
@@ -175,7 +183,8 @@ class View {
       this.region ? null : this.#run,
     );
     if (!this.region) return { steps: checked };
-    if (checked.length !== 1) throw Error("Unsupported action");
+    if (checked.length !== 1)
+      throw new InvalidDetailBatch("Unsupported action");
     return {
       steps: validate([translate(checked[0], this.region, this.#bounds)]),
     };
@@ -194,4 +203,12 @@ class View {
   }
 }
 
-module.exports = { View, desktopTool, validRegion, zoomInstructions };
+module.exports = {
+  View,
+  desktopTool,
+  validRegion,
+  zoomInstructions,
+  detailActions,
+  detailPrompt,
+  InvalidDetailBatch,
+};

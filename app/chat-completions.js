@@ -186,7 +186,9 @@ class ChatCompletions {
             ...this.constructor.headers,
             ...this.headers,
           },
-          body: JSON.stringify(this.payload(messages, dialogue)),
+          body: JSON.stringify(
+            this.payload(messages, dialogue, view, i === correctionRound),
+          ),
         }).catch((e) => {
           throw Error(this.failure(e));
         });
@@ -248,10 +250,13 @@ class ChatCompletions {
         try {
           next = view.resolve(parsed?.steps);
         } catch (error) {
-          if (correctionRound !== undefined) throw error;
+          // Never chain corrections on the same picture. DeepSeek's batch
+          // correction is limited to once across the whole turn.
+          if (i === correctionRound) throw error;
           const size = box ? "one step" : `1 to ${maxSteps} steps`;
           const hint =
             this.constructor.correctBatchSize &&
+            correctionRound === undefined &&
             error instanceof InvalidStepCount
               ? `Send a steps array with ${size} in the next desktop call, or answer in text if no action is needed.`
               : this.constructor.correction?.(error, parsed?.steps, view);

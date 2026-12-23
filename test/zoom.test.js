@@ -216,6 +216,141 @@ test("Go can replace a rejected region once on the original view", async () => {
   }
 });
 
+test("Go offers only actions available on the current view and hides zoom after three crops", async () => {
+  const { callbacks } = setup();
+  callbacks.controlRefs = true;
+  const client = new OpenCodeGo("", callbacks);
+  const view = new View(client);
+  await view.read(() => true);
+  const offered = () => client.payload([], false, view).tools[0].function;
+  const desktop = offered();
+  const batch = desktop.parameters.properties.steps;
+  assert(batch.items.properties.action.enum.includes("zoom"));
+  assert(batch.items.properties.action.enum.includes("click_control"));
+  assert(batch.maxItems > 1);
+  assert.match(desktop.description, /Never request two zooms/);
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(offered(), desktop);
+    await view.read(() => true, view.resolve([zoom]).box);
+    const detail = offered().parameters.properties.steps;
+    assert(!detail.items.properties.ref);
+    assert.equal(detail.maxItems, 1);
+    const actions = detail.items.properties.action.enum;
+    assert(actions.includes("wait") && actions.includes("click"));
+    for (const action of [
+      "zoom",
+      "type",
+      "press",
+      "copy_region",
+      "click_control",
+    ])
+      assert(!actions.includes(action));
+    await view.act(view.resolve([{ action: "wait", effect: "none" }]).steps);
+    await view.read(() => true);
+  }
+  assert(!JSON.stringify(offered()).includes("zoom"));
+  assert(
+    offered().parameters.properties.steps.items.properties.action.enum.includes(
+      "click_control",
+    ),
+  );
+  assert.throws(() => view.resolve([zoom]), /Invalid region/);
+  assert.equal(client.payload([], true, view).tools, undefined);
+  assert(!JSON.stringify(tool).includes('"zoom"'));
+});
+
+test("Go can correct a bad region after a successful action without rearming or replaying it", async () => {
+  const { callbacks, log } = setup();
+  let armed = 0;
+  callbacks.arm = () => armed++;
+  const requests = [];
+  const client = new OpenCodeGo("", callbacks, async (_, init) => {
+    requests.push(JSON.parse(init.body));
+    return chat(
+      [[zoom, zoom], [click], [{ ...zoom, w: 600 }], [zoom], [click]][
+        requests.length - 1
+      ],
+      requests.length,
+    );
+  });
+  await client.ask("Select the small icon");
+  assert.deepEqual(log.errors, []);
+  assert.deepEqual(log.zooms, [{ box: region, source: full }]);
+  assert.deepEqual(log.actions, [
+    { frame: full, steps: [click] },
+    { frame: updated, steps: [mapped] },
+  ]);
+  assert.deepEqual(
+    requests.map(
+      (body) => body.tools[0].function.parameters.properties.steps.maxItems,
+    ),
+    [8, 1, 8, 1, 1, 8],
+  );
+  assert.equal(armed, 4);
+  assert.equal(log.frames, 3);
+  assert(!JSON.stringify(requests[4]).includes(full));
+  assert(!JSON.stringify(requests[5]).includes(closeup));
+});
+
+test("Go stops on a second invalid zoom on the same view, even with a fresh call ID", async () => {
+  const { callbacks, log } = setup();
+  let calls = 0;
+  const client = new OpenCodeGo("", callbacks, async () =>
+    chat([zoom, zoom], ++calls),
+  );
+  await client.ask("Find the small icon");
+  assert.equal(calls, 2);
+  assert.equal(log.frames, 1);
+  assert.deepEqual(log.errors, ["Invalid region"]);
+  assert.deepEqual(log.actions, []);
+  assert.deepEqual(log.zooms, []);
+});
+
+test("Go can recover from a nested zoom even after correcting the full screen", async () => {
+  const { callbacks, log } = setup();
+  const replies = [[zoom, zoom], [zoom], [zoom], [click]];
+  let calls = 0;
+  const client = new OpenCodeGo("", callbacks, async () =>
+    chat(replies[calls], ++calls),
+  );
+  await client.ask("Select the small icon");
+  assert.deepEqual(log.errors, []);
+  assert.deepEqual(log.done, ["Finished"]);
+  assert.equal(calls, 5);
+  assert.deepEqual(log.zooms, [{ box: region, source: full }]);
+  assert.deepEqual(log.actions, [{ frame: updated, steps: [mapped] }]);
+});
+
+test("Go can correct two zooms and then an invalid close-up batch without executing any prefix", async () => {
+  const { callbacks, log } = setup();
+  const wait = { action: "wait", effect: "none" };
+  const steps = [
+    [zoom, { ...zoom, x: 0 }],
+    [zoom],
+    [
+      click,
+      { action: "type", text: "sample", effect: "none" },
+      { action: "press", text: "Enter", effect: "run" },
+    ],
+    [wait],
+  ];
+  const requests = [];
+  const client = new OpenCodeGo("", callbacks, async (_, init) => {
+    requests.push(JSON.parse(init.body).messages.at(-1).content);
+    return chat(steps[requests.length - 1], requests.length);
+  });
+  await client.ask("Inspect the project panel");
+  assert.deepEqual(log.errors, []);
+  assert.deepEqual(log.done, ["Finished"]);
+  assert.deepEqual(log.actions, [{ frame: updated, steps: [wait] }]);
+  assert.equal(log.zooms.length, 1);
+  assert.equal(log.frames, 2);
+  assert.deepEqual(requests[1].slice(0, -1), requests[0]);
+  assert.deepEqual(requests[3].slice(0, -1), requests[2]);
+  assert.match(requests[3].at(-1).text, /wait/);
+  assert(!JSON.stringify(requests[3]).includes(full));
+});
+
 test("Go never replays input or shares a new image to correct a nested zoom", async () => {
   const { log, callbacks } = setup();
   const requests = [];

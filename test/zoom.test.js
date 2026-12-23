@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { CustomGateway } = require("../app/vercel");
 const { OpenAI } = require("../app/openai");
+const { OpenCodeGo } = require("../app/opencode-go");
 const { View, validRegion } = require("../app/zoom");
 const LocalVision = require("../app/local-vision");
 const { tool, validate } = require("../app/commands");
@@ -190,6 +191,73 @@ test("zoom is opt-in, bounded, read-only and always a separate request", async (
     assert.deepEqual(log.errors.splice(0), ["Invalid region"]);
   }
   assert.deepEqual([log.zooms, log.actions], [[], []]);
+});
+
+test("Go can replace a rejected region once on the original view", async () => {
+  for (const bad of [
+    [{ ...zoom, x: 801 }],
+    [click, { ...zoom, action: "box", y: 851 }],
+    [{ ...zoom, action: "copy_region", w: 0 }],
+  ]) {
+    const { log, callbacks } = setup();
+    const requests = [];
+    const client = new OpenCodeGo("", callbacks, async (_, init) => {
+      requests.push(JSON.parse(init.body).messages.at(-1).content);
+      return chat([bad, [zoom]][requests.length - 1], requests.length);
+    });
+    await client.ask("Find the small icon");
+    assert.deepEqual(log.errors, []);
+    assert.deepEqual(log.actions, []);
+    assert.deepEqual(log.zooms, [{ box: region, source: full }]);
+    assert.deepEqual(log.done, ["Finished"]);
+    assert.equal(log.frames, 1);
+    assert.deepEqual(requests[1].slice(0, -1), requests[0]);
+    assert.match(requests[1].at(-1).text, /1000/);
+  }
+});
+
+test("Go never replays input or shares a new image to correct a nested zoom", async () => {
+  const { log, callbacks } = setup();
+  const requests = [];
+  const client = new OpenCodeGo("", callbacks, async (_, init) => {
+    requests.push(JSON.parse(init.body).messages.at(-1).content);
+    return chat([zoom], requests.length);
+  });
+  await client.ask("Inspect the icon");
+  assert.equal(requests.length, 3);
+  assert.deepEqual(requests[2].slice(0, -1), requests[1]);
+  assert.match(requests[2].at(-1).text, /close-up/);
+  assert.equal(log.frames, 1);
+  assert.equal(log.zooms.length, 1);
+  assert.deepEqual(log.actions, []);
+  assert.deepEqual(log.errors, ["Invalid region"]);
+});
+
+test("Go stops on stale crops, references and cancellation during correction", async () => {
+  for (const scenario of ["crop", "reference", "stop"]) {
+    const { log, callbacks } = setup();
+    let calls = 0;
+    if (scenario === "crop")
+      callbacks.zoom = async () => ({
+        frame: updated,
+        image: closeup,
+        region: { ...region, x: 0 },
+      });
+    const client = new OpenCodeGo("", callbacks, async () => {
+      if (++calls === 1) {
+        if (scenario === "crop") return chat([zoom], calls);
+        if (scenario === "reference")
+          return chat([{ ...zoom, ref: "bad" }], calls);
+        return chat([{ ...zoom, w: 900 }], calls);
+      }
+      client.close();
+      return chat([click], calls);
+    });
+    await client.ask("Inspect the icon");
+    assert.equal(calls, scenario === "stop" ? 2 : 1);
+    assert.deepEqual(log.errors, scenario === "stop" ? [] : ["Invalid region"]);
+    assert.deepEqual(log.actions, []);
+  }
 });
 
 test("only one point on the close-up can be acted upon and bindings are single use", async () => {

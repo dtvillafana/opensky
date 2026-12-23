@@ -248,19 +248,20 @@ class ChatCompletions {
         try {
           next = view.resolve(parsed?.steps);
         } catch (error) {
-          if (
-            !this.constructor.correctBatchSize ||
-            correctionRound !== undefined ||
-            !(error instanceof InvalidStepCount)
-          )
-            throw error;
+          if (correctionRound !== undefined) throw error;
+          const size = box ? "one step" : `1 to ${maxSteps} steps`;
+          const hint =
+            this.constructor.correctBatchSize &&
+            error instanceof InvalidStepCount
+              ? `Send a steps array with ${size} in the next desktop call, or answer in text if no action is needed.`
+              : this.constructor.correction?.(error, parsed?.steps, view);
+          if (!hint) throw error;
           // Discard even a string that looks like steps. Only a fresh
           // tool call can supply actions, within the same round limit.
           correctionRound = i + 1;
-          const size = box ? "one step" : `1 to ${maxSteps} steps`;
           messages.at(-1).content.push({
             type: "text",
-            text: `Nothing ran in your last call. Do not repeat earlier actions. Send a steps array with ${size} in the next desktop call, or answer in text if no action is needed.`,
+            text: `Nothing ran in your last call. Do not repeat earlier actions. ${hint}`,
           });
           continue;
         }

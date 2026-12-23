@@ -60,6 +60,7 @@ const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
+const { OpenCodeGo, goModels } = require("./opencode-go");
 const {
   ready,
   whisperReady,
@@ -1162,6 +1163,7 @@ handle("models", async () => {
   const list = {
     openrouter: async () => (routerList = await catalog()),
     trustedrouter: trustedRouterModels,
+    "opencode-go": goModels,
     vercel: gatewayModels,
     deepseek: async () =>
       deepseekModels(readKey("deepseek", config, safeStorage, providerEnv)),
@@ -3039,6 +3041,7 @@ function connect() {
     minicpm: MiniCPM,
     openrouter: config.routerAudio ? OpenRouter : OpenRouterText,
     trustedrouter: TrustedRouter,
+    "opencode-go": OpenCodeGo,
     vercel: Vercel,
     deepseek: DeepSeek,
     custom: CustomGateway,
@@ -3277,6 +3280,7 @@ const links = {
   vercel:
     "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys",
   deepseek: "https://platform.deepseek.com/api_keys",
+  "opencode-go": "https://opencode.ai/console",
   trustedrouter: "https://trustedrouter.com/console/api-keys",
   voiceGuide:
     "https://github.com/saadkamal/opensky/blob/main/docs/local.md#add-voice-with-whisper",

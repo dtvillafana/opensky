@@ -123,6 +123,10 @@ module.exports = async function checkSetup({
   await type("no-such-key");
   await sees('view.textContent.includes("doesn’t recognize this key")');
   assert(await run('$("next").disabled'));
+  await type("oc_sk_synthetic");
+  await sees('view.querySelector(".tag").textContent === "OpenCode Go"');
+  assert(await run('view.textContent.includes("Kimi K3.2 Flash")'));
+  assert.equal(keys.seen.length, 0);
   await type("sk-or-v1-" + "0".repeat(64));
   await sees('view.querySelector(".tag").textContent === "OpenRouter"');
   assert.equal(await run('view.querySelector(".field").type'), "password");

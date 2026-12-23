@@ -358,26 +358,24 @@ const pages = {
   },
   switch() {
     const setup = (step) => () => sky.invoke("openSetup", step).catch(fail);
-    const variable = prefs.credentials.openrouter?.env;
-    const router =
-      variable &&
-      !["openrouter", "routerlive"].includes(prefs.provider) &&
-      opens(
-        "OpenRouter",
+    const fromEnvironment = (id) => {
+      const variable = prefs.credentials[id]?.env;
+      if (!variable || serviceFor(id) === serviceFor(prefs.provider)) return;
+      const row = opens(
+        serviceName(id),
         tr("Key from {variable}", { variable }),
         quietly(async () => {
-          router.disabled = true;
+          row.disabled = true;
           try {
-            if (
-              (await connect("openrouter", prefs.models.openrouter)) &&
-              page === "switch"
-            )
+            if ((await connect(id, prefs.models[id])) && page === "switch")
               go("ai");
           } finally {
-            router.disabled = false;
+            row.disabled = false;
           }
         }),
       );
+      return row;
+    };
     return [
       opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
       opens(
@@ -385,7 +383,8 @@ const pages = {
         tr("Private and free. One 1.9 GB download."),
         setup("local"),
       ),
-      router,
+      fromEnvironment("openrouter"),
+      fromEnvironment("opencode-go"),
       opens(
         tr("API key"),
         tr("OpenAI, Google, OpenRouter, Vercel and more"),

@@ -1,4 +1,5 @@
 const { serviceName } = require("./ai");
+const { OpenCodeGo } = require("./opencode-go");
 const { googleLocationError } = require("./trouble");
 const { wholeMessage } = require("./chat-stream");
 const {
@@ -19,6 +20,7 @@ const checks = {
   openrouter: () => ["https://openrouter.ai/api/v1/key"],
   vercel: () => ["https://ai-gateway.vercel.sh/v1/credits"],
   deepseek: () => ["https://api.deepseek.com/models"],
+  "opencode-go": () => [OpenCodeGo.usage],
 };
 checks.api = checks.openai;
 checks.google = checks.gemini;
@@ -80,6 +82,7 @@ async function checkKey(id, model, key, request = fetch) {
   const response = await request(url, {
     ...init,
     headers: {
+      ...(id === "opencode-go" ? OpenCodeGo.headers : {}),
       ...(header ? { [header]: key } : { Authorization: "Bearer " + key }),
       ...(init.body ? { "Content-Type": "application/json" } : {}),
     },
@@ -98,6 +101,10 @@ async function checkKey(id, model, key, request = fetch) {
     (await googleRejection(response.body, signal));
   response.body?.cancel().catch(() => {});
   if (location) throw new Refused(location);
+  if (id === "opencode-go" && status === 403)
+    throw new Refused(
+      "Use a key covered by an active OpenCode Go subscription.",
+    );
   if (status === 401 || status === 403 || (header && status === 400))
     throw new Refused(
       "{service} didn’t accept this key. Copy the whole key and try again.",

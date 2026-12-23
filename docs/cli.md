@@ -15,7 +15,7 @@ printf 'scroll down\nwhat changed?\n' | node bin/opensky-cli.js
 
 | Option            | Meaning                                                   |
 | ----------------- | --------------------------------------------------------- |
-| `--provider <id>` | `openrouter`, `vercel`, `custom`, `ollama` or `chatgpt`.  |
+| `--provider <id>` | `openrouter`, `vercel`, `custom`, `opencode-go`, `ollama` or `chatgpt`. |
 | `--model <id>`    | Model ID. Defaults to the app’s default for the provider. |
 | `--json`          | Print NDJSON events on stdout instead of plain text.      |
 | `--slow`          | Move the pointer slowly.                                  |
@@ -34,6 +34,7 @@ The CLI reads keys from the environment only. It never reads the keys saved in t
 | `openrouter` | `OPENROUTER_API_KEY`                                                              | `openai/gpt-6.1-terra`         |
 | `vercel`     | `AI_GATEWAY_API_KEY`                                                              | `openai/gpt-6.1-terra`         |
 | `custom`     | `OPENSKY_CUSTOM_BASE_URL` and, if the gateway needs one, `OPENSKY_CUSTOM_API_KEY` | none, pass `--model`           |
+| `opencode-go` | `OPENCODE_GO_API_KEY` from a workspace with [Go coverage](https://opencode.ai/docs/console/go/) | `kimi-k3.2-flash` |
 | `ollama`     | none. Set `OPENSKY_OLLAMA_PORT` for a port other than 11434                       | `qwen3-vl:2b-instruct`         |
 | `chatgpt`    | none. Run `codex login` first                                                     | picked from your Codex account |
 
@@ -50,6 +51,7 @@ Each model turn sends a screenshot to the provider you chose, along with your re
 | `openrouter` | OpenRouter and the model provider it routes to        |
 | `vercel`     | Vercel AI Gateway and the model provider it routes to |
 | `custom`     | The server at `OPENSKY_CUSTOM_BASE_URL`               |
+| `opencode-go` | OpenCode and the model provider it routes to         |
 | `ollama`     | The Ollama server on this computer only               |
 | `chatgpt`    | OpenAI, through the Codex CLI                         |
 

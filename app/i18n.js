@@ -1,4 +1,12 @@
 const korean = {
+  "Uses your OpenCode Go subscription for coding tasks.":
+    "코딩 작업에 OpenCode Go 구독을 사용합니다.",
+  "Use a key covered by an active OpenCode Go subscription.":
+    "활성 OpenCode Go 구독이 적용되는 키를 사용하세요.",
+  "Use an OpenCode Console key only with OpenCode Go.":
+    "OpenCode Console 키는 OpenCode Go에서만 사용하세요.",
+  "OpenCode Go model list unavailable.":
+    "OpenCode Go 모델 목록을 불러올 수 없습니다.",
   "Paused · Open the app in Wayland mode to type.":
     "일시 정지 · 입력하려면 앱을 Wayland 모드로 여세요.",
   "Opensky checks one picture of your screen on this computer, then discards it.":
@@ -920,6 +928,13 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  "Uses your OpenCode Go subscription for coding tasks.":
+    "使用你的 OpenCode Go 订阅完成编程任务。",
+  "Use a key covered by an active OpenCode Go subscription.":
+    "请使用有效的 OpenCode Go 订阅涵盖的密钥。",
+  "Use an OpenCode Console key only with OpenCode Go.":
+    "请仅将 OpenCode Console 密钥用于 OpenCode Go。",
+  "OpenCode Go model list unavailable.": "无法获取 OpenCode Go 模型列表。",
   "Paused · Open the app in Wayland mode to type.":
     "已暂停 · 请以 Wayland 模式打开应用以便输入。",
   "Opensky checks one picture of your screen on this computer, then discards it.":
@@ -1839,6 +1854,13 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  "Uses your OpenCode Go subscription for coding tasks.":
+    "使用你的 OpenCode Go 訂閱完成程式設計工作。",
+  "Use a key covered by an active OpenCode Go subscription.":
+    "請使用有效的 OpenCode Go 訂閱涵蓋的金鑰。",
+  "Use an OpenCode Console key only with OpenCode Go.":
+    "請僅將 OpenCode Console 金鑰用於 OpenCode Go。",
+  "OpenCode Go model list unavailable.": "無法取得 OpenCode Go 模型清單。",
   "Paused · Open the app in Wayland mode to type.":
     "已暫停 · 請以 Wayland 模式開啟應用程式以便輸入。",
   "Opensky checks one picture of your screen on this computer, then discards it.":

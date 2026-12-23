@@ -71,6 +71,10 @@ test("a provider comes from the environment in table order", () => {
   const vercel = selectProvider({}, { AI_GATEWAY_API_KEY: "vck_b" });
   assert.equal(vercel.id, "vercel");
   assert.equal(vercel.model, "openai/gpt-6.1-terra");
+  const go = selectProvider({}, { OPENCODE_GO_API_KEY: "oc_sk_synthetic" });
+  assert.equal(go.id, "opencode-go");
+  assert.equal(go.model, "kimi-k3.2-flash");
+  assert.equal(go.Client, require("../app/opencode-go").OpenCodeGo);
   assert.equal(
     selectProvider({ provider: "vercel", model: "x/y" }, both).model,
     "x/y",
@@ -113,6 +117,7 @@ test("without a key the error lists every variable and exits 2", async () => {
   for (const name of [
     "OPENROUTER_API_KEY",
     "AI_GATEWAY_API_KEY",
+    "OPENCODE_GO_API_KEY",
     "OPENSKY_CUSTOM_BASE_URL",
     "OPENSKY_CUSTOM_API_KEY",
     "--provider ollama|chatgpt",
@@ -123,6 +128,7 @@ test("without a key the error lists every variable and exits 2", async () => {
 for (const [provider, env, reason] of [
   ["unknown", {}, /Unknown provider unknown/],
   ["openrouter", {}, /Set OPENROUTER_API_KEY/],
+  ["opencode-go", {}, /Set OPENCODE_GO_API_KEY/],
   [
     "custom",
     { OPENSKY_CUSTOM_BASE_URL: "http://localhost:1/v1" },

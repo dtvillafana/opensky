@@ -30,6 +30,10 @@ const providers = {
     Client: () => require("../vercel").CustomGateway,
     options: (env) => ({ baseUrl: env.OPENSKY_CUSTOM_BASE_URL }),
   },
+  "opencode-go": {
+    env: "OPENCODE_GO_API_KEY",
+    Client: () => require("../opencode-go").OpenCodeGo,
+  },
   ollama: { Client: () => require("../local-vision") },
   chatgpt: { Client: () => require("../codex").Subscription },
 };

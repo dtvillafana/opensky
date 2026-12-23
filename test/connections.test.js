@@ -14,6 +14,7 @@ test("a key is recognized without sending it, and shared beginnings are asked ab
   assert.equal(recognize("sk-or-v1-abc").service, "OpenRouter");
   assert.equal(recognize("vck_abc").service, "Vercel");
   assert.equal(recognize("sk-tr-v1-abc").service, "TrustedRouter");
+  assert.equal(recognize(" oc_sk_synthetic\n").service, "OpenCode Go");
   assert.deepEqual(recognize("sk-0123456789").ask, ["OpenAI", "DeepSeek"]);
   assert.deepEqual(recognize("hello"), { unknown: false });
   assert.deepEqual(recognize("not a key at all"), { unknown: true });
@@ -46,6 +47,7 @@ test("checking a key sends it to its own service and never repeats it in errors"
     vercel: "ai-gateway.vercel.sh",
     deepseek: "api.deepseek.com",
     trustedrouter: "api.trustedrouter.com",
+    "opencode-go": "opencode.ai",
   };
   for (const [id, host] of Object.entries(hosts)) {
     const answer = (status) => async (url, init) => {

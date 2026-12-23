@@ -126,6 +126,19 @@ const services = [
     ],
   },
   {
+    name: "OpenCode Go",
+    key: /^oc_sk_/,
+    keyPage: "opencode-go",
+    models: [
+      {
+        connection: "opencode-go",
+        id: "kimi-k3.2-flash",
+        name: "Kimi K3.2 Flash",
+        detail: "Uses your OpenCode Go subscription for coding tasks.",
+      },
+    ],
+  },
+  {
     name: "TrustedRouter",
     key: /^sk-tr-v1-/,
     keyPage: "trustedrouter",
@@ -140,7 +153,13 @@ const services = [
   },
 ];
 // Services whose whole catalogue can be browsed one level down.
-const browsable = ["openrouter", "vercel", "deepseek", "trustedrouter"];
+const browsable = [
+  "openrouter",
+  "vercel",
+  "deepseek",
+  "trustedrouter",
+  "opencode-go",
+];
 const chatModels = [
   {
     id: "gpt-6.1-terra",

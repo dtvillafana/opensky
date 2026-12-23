@@ -206,8 +206,11 @@ test("a partial settings write or failed replacement preserves the saved prefere
   assert.deepEqual(fs.readdirSync(dir), ["preferences.json"]);
 });
 
-test("Switch AI can check an inactive OpenRouter environment key without exposing it", async () => {
-  const env = { OPENROUTER_API_KEY: "sk-or-synthetic" };
+test("Switch AI checks inactive OpenRouter and Go environment keys without exposing them", async () => {
+  const env = {
+    OPENROUTER_API_KEY: "sk-or-synthetic",
+    OPENCODE_GO_API_KEY: "oc_sk_synthetic",
+  };
   const initial = {
     provider: "chatgpt",
     models: { openrouter: "test/vision" },
@@ -216,6 +219,7 @@ test("Switch AI can check an inactive OpenRouter environment key without exposin
   const payloads = [];
   const panel = { addEventListener() {}, querySelector() {}, append() {} };
   const ui = {
+    ...require("../app/ai"),
     panel,
     window: panel,
     $: () => panel,
@@ -243,7 +247,7 @@ test("Switch AI can check an inactive OpenRouter environment key without exposin
       `\npage = "switch";
       applyPrefs = (saved) => Object.assign(prefs, saved);
       go = (next) => page = next;
-      () => pages.switch().find((entry) => entry?.title === "OpenRouter");`,
+      (name = "OpenRouter") => pages.switch().find((entry) => entry?.title === name);`,
     ui,
   );
   assert.equal(row(), undefined);
@@ -278,6 +282,25 @@ test("Switch AI can check an inactive OpenRouter environment key without exposin
   assert.equal(row(), undefined);
   ui.prefs.provider = "routerlive";
   assert.equal(row(), undefined);
+  const go = row("OpenCode Go");
+  assert.equal(go.detail, "Key from OPENCODE_GO_API_KEY");
+  assert.equal(checks.length, 2);
+  const switched = go.onclick();
+  assert.deepEqual(payloads.at(-1), {
+    connection: "opencode-go",
+    model: "kimi-k3.2-flash",
+  });
+  assert.deepEqual(checks[2].args, [
+    "opencode-go",
+    "kimi-k3.2-flash",
+    env.OPENCODE_GO_API_KEY,
+  ]);
+  checks[2].resolve();
+  await switched;
+  assert.equal(writes[1].provider, "opencode-go");
+  assert.equal(writes[1].openCodeGoSecret, undefined);
+  assert.equal(row("OpenCode Go"), undefined);
+  assert(!JSON.stringify(ui.prefs).includes(env.OPENCODE_GO_API_KEY));
 });
 
 test("an earlier check cannot undo a newer model, key or setup progress", async () => {

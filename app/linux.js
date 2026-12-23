@@ -4,6 +4,7 @@ const { homedir } = require("node:os");
 const { gnome, isGnomeWayland } = require("./gnome");
 const { normalizeShortcut } = require("./commands");
 const { waylandCommands, scrollSteps } = require("./wayland");
+const { bindings, output } = require("./hyprland");
 
 function run(file, args, stdin, signal) {
   signal?.throwIfAborted();
@@ -178,8 +179,8 @@ function linux(env = process.env, exec = run) {
     if (output.toString().trim() !== "ok")
       throw Error("Hyprland rejected the action. Check your Hyprland version.");
   }
-  // Runs in one go, so nothing can come in between. Never put text in it that
-  // came from a window or a model.
+  // Runs in one go. Only fixed operations, validated addresses and restricted
+  // workspace identifiers belong here. Never interpolate model or window text.
   async function script(lua, signal) {
     const output = await exec("hyprctl", ["eval", lua], undefined, signal);
     if (output.toString().trim() !== "ok")
@@ -214,7 +215,28 @@ function linux(env = process.env, exec = run) {
       ? window.pid + ":" + window.address
       : null;
   }
-  async function hyprMonitor(signal) {
+  async function identity(window, signal) {
+    const source = target(window);
+    if (!source || !window.xwayland || !env.DISPLAY) return source;
+    // X clients can focus a child without changing Hyprland's active window.
+    // Ask its top-level owner for the PID and bind the actual child separately.
+    const xid = await x11Focus(signal);
+    if (!xid) return null;
+    const owner = await exec(
+      "xdotool",
+      ["getwindowfocus", "getwindowpid"],
+      undefined,
+      signal,
+    );
+    if (
+      owner.toString().trim() !== String(window.pid) ||
+      (await x11Focus(signal)) !== xid ||
+      target(await hyprWindow(signal)) !== source
+    )
+      return null;
+    return `${source}:${xid}`;
+  }
+  async function hyprMonitor(signal, selection) {
     const data = await exec("hyprctl", ["-j", "monitors"], undefined, signal);
     let monitors;
     try {
@@ -222,28 +244,16 @@ function linux(env = process.env, exec = run) {
     } catch {
       throw Error("Cannot read the Wayland session.");
     }
-    if (!Array.isArray(monitors) || monitors.length !== 1 || !monitors[0]?.name)
-      throw Error(
-        "Hyprland control currently requires a single active output.",
-      );
-    const { x, y, width, height, scale, transform, name } = monitors[0];
-    const rotated = transform % 2 === 1;
-    return {
-      name,
-      x,
-      y,
-      width: Math.round((rotated ? height : width) / scale),
-      height: Math.round((rotated ? width : height) / scale),
-    };
+    return output(monitors, selection);
   }
   // Which window has the keyboard and where. Hyprland measures it on its own
   // display, and Electron can count in other units there.
-  async function hyprWindowAt(signal) {
+  async function hyprWindowAt(signal, selection) {
     const [window, bounds] = await Promise.all([
       hyprWindow(signal),
-      hyprMonitor(signal),
+      hyprMonitor(signal, selection),
     ]);
-    const source = target(window);
+    const source = await identity(window, signal);
     const { x, y, width, height } = window?.frame ?? {};
     return source && [x, y].every(Number.isInteger) && width > 0 && height > 0
       ? { source, frame: window.frame, bounds }
@@ -309,11 +319,33 @@ function linux(env = process.env, exec = run) {
     launch,
     typing: () => false,
     keyboardTarget: hypr
-      ? async (signal) => target(await hyprWindow(signal))
+      ? async (signal) => identity(await hyprWindow(signal), signal)
       : env.WAYLAND_DISPLAY
         ? undefined
         : x11Focus,
-    ...(hypr && { windowAt: hyprWindowAt }),
+    ...(hypr && {
+      windowAt: hyprWindowAt,
+      bindings: (signal) => bindings(exec, signal),
+      async performShortcut(value, binding, signal, expected, check) {
+        const now = (await bindings(exec, signal)).lookup(value);
+        if (now?.id !== binding?.id)
+          throw Error("Paused · The target changed. Ask again.");
+        await check();
+        signal.throwIfAborted();
+        if (!now?.operation) return this.press(value, signal, expected);
+        const window = await hyprWindow(signal);
+        if (!expected || (await identity(window, signal)) !== expected)
+          throw Error("Paused · The target changed. Ask again.");
+        signal.throwIfAborted();
+        // Check again inside the compositor, in the same turn as dispatch.
+        await script(
+          `local w = hl.get_active_window()
+assert(w and w.pid == ${window.pid} and w.address == "${window.address}")
+${now.operation}`,
+          signal,
+        );
+      },
+    }),
     ...(x11 && {
       windowAt,
       frame: async (signal) => {
@@ -405,7 +437,10 @@ function linux(env = process.env, exec = run) {
       signal?.throwIfAborted();
       const { mods, key } = chord(value);
       if (hypr) {
-        if (expected && target(await hyprWindow(signal)) !== expected)
+        if (
+          expected &&
+          (await identity(await hyprWindow(signal), signal)) !== expected
+        )
           throw Error("Paused · The target changed. Ask again.");
         signal?.throwIfAborted();
         const wtypeMods = mods.map((m) => (m === "super" ? "logo" : m));
@@ -441,18 +476,35 @@ function linux(env = process.env, exec = run) {
         if (check) await check();
         signal?.throwIfAborted();
         const window = await hyprWindow(signal);
-        const current = target(window);
+        const current = await identity(window, signal);
         if (
           !current ||
           (expected && expected !== current) ||
           typeof window.xwayland !== "boolean"
         )
           throw Error("Paused · The target changed. Ask again.");
-        // wtype's temporary keyboard layout can produce unrelated characters
-        // in XWayland. Never redirect the text to another display or clipboard.
-        if (window.xwayland)
-          throw Error("Paused · Open the app in Wayland mode to type.");
         signal?.throwIfAborted();
+        if (window.xwayland) {
+          const xid = current.split(":")[2];
+          if (!expected || !xid)
+            throw Error("Paused · Open the app in Wayland mode to type.");
+          // Never try a second path if the app ignores directed X events.
+          return exec(
+            "xdotool",
+            [
+              "type",
+              "--window",
+              xid,
+              "--clearmodifiers",
+              "--delay",
+              "12",
+              "--file",
+              "-",
+            ],
+            text,
+            signal,
+          );
+        }
         await exec("wtype", ["-"], text, signal);
       } else {
         // xdotool temporarily maps characters outside the keyboard layout.

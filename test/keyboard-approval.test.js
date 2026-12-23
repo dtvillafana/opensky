@@ -105,10 +105,10 @@ function desktop(platform, client, extra = {}, wait = async () => {}, app) {
       reviewing: () => false,
       reviewCount: () => 0,
       patchMatches: (a, b) => a === b,
-      async approve({ step }) {
+      async approve({ step, ...proposal }) {
         state.approvals.push(step.action);
-        if (step.action !== "click") await state.onReview?.();
-        return true;
+        if (step.action !== "click") await state.onReview?.(proposal);
+        return state.allow ?? true;
       },
     },
     "node:timers/promises": {
@@ -122,7 +122,7 @@ function desktop(platform, client, extra = {}, wait = async () => {}, app) {
     readFileSync(filename, "utf8") +
       "\nlive = state.client;" +
       `\nconfig = { reviewMode: "all" };
-      bar = { isDestroyed: () => false, isFocused: () => false, webContents: { send() {} } };
+      bar = { isDestroyed: () => false, isFocused: () => false, getBounds: () => state.displays[0].bounds, webContents: { send() {} } };
       visibility = { park: () => false, restore() {}, review() {} };
       guard.read = async () => String(state.frame);
       guard.delay = async () => {};
@@ -288,11 +288,145 @@ function hyprland() {
   return { desk, win, releases, focus, blur, remap, down };
 }
 
+test("Hyprland leaves the parked bar hidden under the approval panel", async () => {
+  const { win, remap, releases } = hyprland();
+  await remap(true);
+  assert.equal(win.isVisible(), false);
+  assert.equal(releases.length, 0);
+});
+
+test("Hyprland reviews the discovered destination and never types a workspace chord", async () => {
+  for (const mode of [
+    "allow",
+    "cancel",
+    "stop",
+    "switch",
+    "rebind",
+    "before review",
+    "resize",
+    "ordinary",
+  ]) {
+    const actions = [];
+    let description = "Switch to Second Desk workspace";
+    const driver = linux(
+      { HYPRLAND_INSTANCE_SIGNATURE: "test" },
+      async (file, args) => {
+        assert.equal(file, "hyprctl");
+        if (args[1] === "binds")
+          return JSON.stringify([
+            {
+              key: "B",
+              modmask: 9,
+              submap: "",
+              dispatcher: "__lua",
+              description,
+              arg: "31",
+            },
+          ]);
+        if (args[1] === "submap") return '"default"';
+        if (args[1] === "monitors")
+          return JSON.stringify([
+            {
+              name: "DP-1",
+              x: 0,
+              y: 0,
+              width: 1000,
+              height: 1000,
+              scale: 1,
+              transform: 0,
+            },
+          ]);
+        if (args[1] === "cursorpos") return '{"x":500,"y":500}';
+        if (args[1] === "activewindow")
+          return JSON.stringify({
+            pid: process.pid + 10,
+            address: desk.focus === "editor" ? "0x123" : "0x456",
+            at: [0, 0],
+            size: [mode === "resize" && desk.frame > 1 ? 800 : 1000, 1000],
+            xwayland: false,
+          });
+        actions.push(args);
+        return "ok";
+      },
+    );
+    const desk = desktop("linux", null, driver);
+    desk.driver.keyboardTarget = driver.keyboardTarget;
+    desk.guard.access.focus = async () => null;
+    desk.guard.saw("1");
+    const client = desk.here();
+    const hint = await client.observe("1");
+    assert.match(hint, /alt\+shift\+b/);
+    const bound = client.bind("1");
+    if (mode === "before review") description = "Switch to Third workspace";
+    desk.allow = mode !== "cancel";
+    desk.onReview = (proposal) => {
+      if (mode !== "ordinary") {
+        assert.equal(proposal.hand, true);
+        assert.match(proposal.shortcut, /Second Desk/);
+      }
+      desk.frame++;
+      if (mode === "stop") desk.cancel();
+      if (mode === "switch") desk.focus = "chat";
+      if (mode === "rebind") description = "Switch to Third workspace";
+    };
+    const run = bound([
+      { action: "press", text: mode === "ordinary" ? "meta+2" : "shift+alt+b" },
+      type,
+    ]);
+    if (mode === "allow") {
+      await run;
+      assert.equal(actions.length, 1);
+      assert.equal(actions[0][0], "eval");
+      assert.match(actions[0][1], /name:Second Desk/);
+      assert.match(actions[0][1], /0x123/);
+    } else {
+      await assert.rejects(run, /cancelled|aborted|target changed/i);
+      assert.deepEqual(actions, []);
+    }
+    assert.deepEqual(desk.approvals, mode === "before review" ? [] : ["press"]);
+    assert.deepEqual(desk.keys, []);
+  }
+});
+
+test("Hyprland follows the focused display and rejects output changes during approval", async () => {
+  const size = { y: 0, width: 1000, height: 1000 };
+  const left = { ...size, name: "DP-2", x: -1000, scale: 1 };
+  const right = { ...size, name: "DP-1", x: 0, scale: 1 };
+  const driver = linux(
+    { HYPRLAND_INSTANCE_SIGNATURE: "test" },
+    async (_, args) => {
+      if (args[1] === "monitors") return JSON.stringify([right, left]);
+      if (args[1] === "activewindow")
+        return JSON.stringify({
+          pid: process.pid + 100,
+          address: "0xaaaa",
+          at: [-900, 100],
+          size: [800, 800],
+          xwayland: false,
+        });
+      if (args[1] === "cursorpos") return '{"x":-500,"y":500}';
+      assert.fail(args[1]);
+    },
+  );
+  const desk = desktop("linux", null, driver);
+  desk.displays = [
+    { id: 1, scaleFactor: 1, bounds: { ...size, x: 1000 } },
+    { id: 2, scaleFactor: 1, bounds: { ...size, x: 0 } },
+  ];
+  await desk.place();
+  assert.equal(desk.shared(), 2);
+  await desk.act([{ action: "move", x: 500, y: 500 }]);
+  assert.deepEqual(desk.moves, [[-500, 500]]);
+  desk.onReview = () => (left.name = "DP-3");
+  await assert.rejects(desk.act([type]), /Display changed/);
+  assert.deepEqual(desk.keys, []);
+});
+
 test("Hyprland waits for both a successful release and blur in either order", async () => {
   for (const blurFirst of [false, true]) {
     const { desk, releases, blur, remap, down } = hyprland();
     await down();
-    await remap(blurFirst);
+    await remap();
     assert.equal(releases.length, 1);
     const pending = down();
     if (blurFirst) blur();

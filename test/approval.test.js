@@ -156,6 +156,23 @@ test("the question names the action and shows the exact words", () => {
   );
 });
 
+test("Hyprland names direct actions and distinguishes a key sent to an opaque binding", () => {
+  const options = { voice: true, platform: "linux" };
+  const proposal = {
+    step: press("meta+2"),
+    shortcut: "Switch to web workspace",
+    hand: true,
+  };
+  const direct = question({ ...proposal, direct: true }, tr, options);
+  assert.equal(direct.title, "Switch to web workspace?");
+  assert.equal(direct.details, "Hyprland · Win + 2");
+  assert.equal(direct.spoken, false);
+  const key = question({ ...proposal, shortcut: "Open editor" }, tr, options);
+  assert.equal(key.title, "Press Win + 2?");
+  assert.equal(key.details, "Hyprland · Open editor");
+  assert.equal(key.spoken, false);
+});
+
 test("Page Up and Page Down keep their two-word names in a question", () => {
   const ask = (text, platform) =>
     question({ step: press(text), kind: "unknown" }, tr, { platform }).title;

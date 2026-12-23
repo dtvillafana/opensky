@@ -173,6 +173,12 @@ class Visibility {
   // Temporarily reveal a bar we hid for capture. Hide it again before
   // rechecking the target, unless the user has taken focus.
   review(visible) {
+    // The pinned XWayland panel already has Stop. Mapping the bar behind
+    // it duplicates the header and can take focus away from the target.
+    if (this.hypr) {
+      if (visible) this.park();
+      return;
+    }
     if (!this.parked || this.win.isDestroyed()) return;
     if (visible) this.reveal();
     else if (this.handoff?.hidden) this.cancelFocus();

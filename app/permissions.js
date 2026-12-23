@@ -69,7 +69,7 @@ function permissions(
       : missing.length
         ? "Install " + missing.join(", ") + " and recheck."
         : hypr
-          ? "Hyprland tools found. Use one display."
+          ? "Hyprland tools found."
           : "X11 input via xdotool.",
     screenDetail:
       hypr && !has("grim") ? "Install grim to capture your display." : null,

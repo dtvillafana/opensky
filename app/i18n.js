@@ -828,8 +828,7 @@ const korean = {
     "디스플레이를 선택하고 원격 상호작용을 허용하세요.",
   "Uses the same GNOME permission as desktop control.":
     "데스크톱 제어와 같은 GNOME 권한을 사용합니다.",
-  "Hyprland tools found. Use one display.":
-    "Hyprland 도구가 준비됐습니다. 디스플레이를 하나만 사용하세요.",
+  "Hyprland tools found.": "Hyprland 도구가 준비됐습니다.",
   "X11 input via xdotool.": "xdotool을 통해 X11 입력을 제어합니다.",
   "Install grim to capture your display.":
     "화면을 캡처하려면 grim을 설치하세요.",
@@ -1691,8 +1690,7 @@ const simplifiedChinese = {
     "选择一台显示器，并开启“允许远程交互”。",
   "Uses the same GNOME permission as desktop control.":
     "与桌面控制使用相同的 GNOME 权限。",
-  "Hyprland tools found. Use one display.":
-    "已找到 Hyprland 工具。请仅使用一台显示器。",
+  "Hyprland tools found.": "已找到 Hyprland 工具。",
   "X11 input via xdotool.": "通过 xdotool 在 X11 中输入。",
   "Install grim to capture your display.": "请安装 grim 以截取屏幕画面。",
   "Drag to move Opensky": "拖动以移动 Opensky",
@@ -2618,8 +2616,7 @@ const traditionalChinese = {
     "選擇一台顯示器，並開啟「允許遠端互動」。",
   "Uses the same GNOME permission as desktop control.":
     "與桌面控制使用相同的 GNOME 權限。",
-  "Hyprland tools found. Use one display.":
-    "已找到 Hyprland 工具。請只使用一台顯示器。",
+  "Hyprland tools found.": "已找到 Hyprland 工具。",
   "X11 input via xdotool.": "透過 xdotool 在 X11 中輸入。",
   "Install grim to capture your display.": "請安裝 grim 以擷取螢幕畫面。",
   "Drag to move Opensky": "拖曳以移動 Opensky",

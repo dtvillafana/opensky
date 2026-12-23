@@ -66,9 +66,11 @@ Hyprland can intercept Ctrl + Space and Esc. Run `omarchy menu keybindings --pri
 
 If Opensky is outside your `PATH`, use the absolute path in both bindings. Try the stop shortcut before asking a model to control your desktop.
 
-**Check the screen on Hyprland or X11.** When setup offers **Check screen**, press it to test one picture locally. Opensky discards the picture. You can also use **Settings → Access → Check my computer**. On Hyprland, use one active display and make sure `hyprctl` and `grim` are available.
+**Check the screen on Hyprland or X11.** When setup offers **Check screen**, press it to test one picture locally. Opensky discards the picture. You can also use **Settings → Access → Check my computer**. On Hyprland, install `hyprctl` and `grim`. This fork’s desktop app can follow the focused display or use the one you select under **Settings → More**. XWayland and Hyprland must agree on the layout and logical sizes. The headless CLI still requires a single output.
 
-**Type in a native Wayland app on Hyprland.** In an app running through XWayland, `wtype` can enter different characters. Open the target app in Wayland mode or type that step yourself. Leave Opensky’s own bar on XWayland. While a native Wayland app has focus, click **Allow** to approve a step. The X11 approval shortcut won’t reach that window.
+**Typing on Hyprland.** Install `wtype` for native windows and `xdotool` for XWayland. Some X clients don’t report their process ID or accept directed key events. If verification fails, open the app in Wayland mode or type the step yourself. Leave Opensky’s own bar on XWayland. While a native Wayland app has focus, click **Allow** to approve a step. The X11 approval shortcut won’t reach that window.
+
+**Shortcut discovery.** Opensky reads the running compositor’s bindings and current submap for each full view. The model sees chords and filtered descriptions, including workspace names. Keep sensitive details out of labels. Mouse gestures, long presses, ambiguous chords, unsupported key names and inactive submaps are marked unavailable. Review the shortcut and destination before allowing it. For Lua callbacks, labels such as `Switch to web workspace` or `Focus right / cycle group` let Opensky offer that exact compositor operation directly. Other supported bindings use the displayed key combination and retain the screen check.
 
 ## GNOME on Wayland
 

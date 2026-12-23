@@ -607,7 +607,7 @@ class Guard {
   async before(
     step,
     check,
-    { requireReview = false, background = false } = {},
+    { requireReview = false, background = false, binding } = {},
   ) {
     const { signal, observation, capture } = this;
     this.cached = null;
@@ -675,7 +675,7 @@ class Guard {
         throw Error("Paused · That action had no visible effect.");
       }
     }
-    const review = needsReview(step, item);
+    const review = !!binding || needsReview(step, item);
     if (step.action === "move" && step.x != null && observation) {
       const now = await this.read();
       signal.throwIfAborted();
@@ -710,7 +710,7 @@ class Guard {
     // Clicking Allow, or pressing its shortcut, is the person's doing too, but
     // it changes nothing else.
     let allowed;
-    if (review && (requireReview || this.asks(step, item, kind))) {
+    if (review && (binding || requireReview || this.asks(step, item, kind))) {
       const typed = this.typed;
       const words = await this.written(app, item);
       signal.throwIfAborted();
@@ -722,7 +722,9 @@ class Guard {
         kind,
         app,
         words,
-        hand: needsHand(step, kind, item),
+        shortcut: binding?.label,
+        direct: !!binding?.operation,
+        hand: !!binding || needsHand(step, kind, item),
       };
       const answer = await this.approve(proposal);
       if (!answer) throw Error("Action cancelled");
@@ -766,6 +768,12 @@ class Guard {
         area = keyArea(seen, at, touched);
         if (area === false) stale();
         this.aimed = at;
+      }
+      // A reviewed compositor operation sends no input into the app. Require
+      // a positive match on the original window and geometry in that case.
+      if (binding?.operation) {
+        if (!allowed || !area || !seen?.source) stale();
+        break;
       }
       if (this.patchMatches(frame, now, step, area)) break;
       if (!--looks) {

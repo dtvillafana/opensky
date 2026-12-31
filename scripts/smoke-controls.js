@@ -108,6 +108,11 @@ module.exports = async function checkControls(bar) {
         });
       }
       assert(panel.isVisible());
+      assert(
+        await panel.webContents.executeJavaScript(
+          'document.getElementById("session").hidden',
+        ),
+      );
       assert.deepEqual(visibility, [true]);
       if (allow) {
         const area = selected.workArea;
@@ -168,6 +173,39 @@ module.exports = async function checkControls(bar) {
     } finally {
       controller.abort();
     }
+  }
+  const controller = new AbortController();
+  const ready = once(ipcMain, "opensky:read", {
+    signal: AbortSignal.timeout(10000),
+  });
+  const review = approve(
+    { frame, step, category: "click", signal: controller.signal },
+    (text, values) => translate("en", text, values),
+    { globalKeys: false },
+  );
+  try {
+    const [{ sender }] = await ready;
+    assert(
+      await sender.executeJavaScript(`(() => {
+      const button = document.getElementById("session");
+      return button.textContent === "Allow clicks this session" &&
+        !button.disabled && button.getBoundingClientRect().height > 0;
+    })()`),
+    );
+    await wait(410);
+    await sender.executeJavaScript(
+      'document.getElementById("session").click()',
+    );
+    await wait(30);
+    assert(reviewing());
+    ipcMain.emit(
+      "opensky:review",
+      { sender, senderFrame: sender.mainFrame },
+      "session",
+    );
+    assert.equal(await review, "session");
+  } finally {
+    controller.abort();
   }
   console.log("Action review isolation, approval and cancellation passed");
 };

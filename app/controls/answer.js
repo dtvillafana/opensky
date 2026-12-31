@@ -21,7 +21,7 @@ const refusals = [
 // “Allow 47” counts only as the whole sentence, and without the number only for
 // a question that isn't strict. Saying no is easier on purpose. “Scroll down” and
 // “Scroll up” turn the pages of a long text.
-function spokenAnswer(text, { yes, no, number, strict }) {
+function spokenAnswer(text, { yes, no, number, strict, session }) {
   const said = bare(text);
   if (!said) return null;
   const words = once(bare(spoken(text)));
@@ -30,15 +30,17 @@ function spokenAnswer(text, { yes, no, number, strict }) {
   if (spokenStop(text)) return false;
   const { dy } = quickCommand(text, "auto") ?? {};
   if (dy) return dy > 0 ? "down" : "up";
+  if (session && number && numberSaid(said, session, "session") === number)
+    return "session";
   const allowed = numberSaid(said, yes);
   if (allowed === undefined) return null;
   return allowed === number || (allowed === null && !strict) ? true : null;
 }
 // The number in “Allow 47”, null for “Allow” and undefined for anything else.
 // Whisper writes some languages without the space.
-function numberSaid(said, yes) {
+function numberSaid(said, yes, fallback = "allow") {
   const text = said.replaceAll(" ", "");
-  for (const word of [bare(yes).replaceAll(" ", ""), "allow"]) {
+  for (const word of [bare(yes).replaceAll(" ", ""), fallback]) {
     if (text === word) return null;
     if (text.startsWith(word) && /^\d+$/.test(text.slice(word.length)))
       return Number(text.slice(word.length));
@@ -70,6 +72,7 @@ class Answer {
     this.speech = new Speech(
       () => {},
       async (audio) => {
+        let counted = false;
         if (words.hint) {
           // Whisper hears the number far better when it knows what may come.
           // “Allow” alone doesn't count here: after the hint, even “alarm” can
@@ -80,7 +83,10 @@ class Answer {
           if (signal.aborted) return;
           const result = spokenAnswer(text, { ...words, strict: true });
           if (result !== null) return answer(result);
-          const number = numberSaid(bare(text), words.yes);
+          const said = bare(text);
+          const number = numberSaid(said, words.yes);
+          const session =
+            words.session && numberSaid(said, words.session, "session");
           // A long pause can cut it in two. The first half is “Allow” then, and
           // Whisper may add a number from the hint.
           const half = number === null || examples.includes(number);
@@ -88,7 +94,9 @@ class Answer {
             return answer(true);
           joins = half ? performance.now() + together : 0;
           // A noise can bring back the hint too, so that isn't a wrong number.
-          if (number && !half && ++wrong >= tries) return answer(false);
+          counted =
+            (number && !half) || (session && !examples.includes(session));
+          if (counted && ++wrong >= tries) return answer(false);
         }
         // Automatic sometimes reads the same answer in two languages.
         // Either reading can refuse. Both must agree to allow.
@@ -102,7 +110,14 @@ class Answer {
         const text = await transcribe(audio, signal, clip).catch(() => "");
         if (signal.aborted) return;
         const result = spokenAnswer(text, words);
-        if (result === null) return;
+        if (result === null) {
+          if (words.session && !counted) {
+            const number = numberSaid(bare(text), words.session, "session");
+            if (number && !examples.includes(number) && ++wrong >= tries)
+              return answer(false);
+          }
+          return;
+        }
         if (first === undefined || first === result) clip.rememberLanguage?.();
         else if (result) return;
         answer(result);

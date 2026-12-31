@@ -109,10 +109,10 @@ function desktop(platform, client, extra = {}, wait = async () => {}, app) {
       reviewing: () => false,
       reviewCount: () => 0,
       patchMatches: (a, b) => a === b,
-      async approve({ step }) {
+      async approve({ step, ...proposal }, tr, options) {
         state.approvals.push(step.action);
-        if (step.action !== "click") await state.onReview?.();
-        return true;
+        if (step.action !== "click") await state.onReview?.(proposal, options);
+        return state.allow ?? true;
       },
     },
     "node:timers/promises": {
@@ -291,6 +291,36 @@ function hyprland() {
   const down = () => desk.act([{ action: "press", text: "down" }], true);
   return { desk, win, releases, focus, blur, remap, down };
 }
+
+test("session approval covers new text, but each effect and action needs its own choice", async () => {
+  const desk = desktop("linux");
+  const run = async (step) => {
+    desk.cancel();
+    desk.guard.saw(String(desk.frame));
+    await desk.act([step]);
+  };
+  desk.driver.type = (text) => {
+    desk.keys.push(text);
+    desk.frame++;
+  };
+  desk.allow = "session";
+  await run(type);
+  desk.allow = false;
+  await run({ ...type, text: "other words" });
+  assert.deepEqual(desk.approvals, ["type"]);
+  for (const effect of ["pay", "delete", "send", "run", "move", "agree"])
+    await assert.rejects(run({ ...type, effect }), /cancelled/);
+  await assert.rejects(run(press), /cancelled/);
+  await assert.rejects(run(click), /cancelled/);
+  desk.allow = "session";
+  await run({ ...type, effect: "send" });
+  desk.allow = false;
+  await run({ ...type, effect: "send", text: "another message" });
+  await assert.rejects(run({ ...type, effect: "run" }), /cancelled/);
+  desk.stop();
+  await assert.rejects(run(type), /cancelled/);
+  await assert.rejects(run({ ...type, effect: "send" }), /cancelled/);
+});
 
 test("Hyprland waits for both a successful release and blur in either order", async () => {
   for (const blurFirst of [false, true]) {

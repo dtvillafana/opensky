@@ -8,7 +8,7 @@ const { translate } = require("../app/i18n");
 const tr = (text, values) => translate("en", text, values);
 
 // The real question with a pretend window, clock and shortcut.
-function ask(options) {
+function ask(options, category) {
   const ipcMain = new EventEmitter();
   const state = { now: 1000, pages: 0, presses: 0 };
   class BrowserWindow extends EventEmitter {
@@ -34,8 +34,13 @@ function ask(options) {
     BrowserWindow,
     ipcMain,
     globalShortcut: {
-      register: (_, pressed) => (state.press = pressed),
-      unregister() {},
+      register: (key, pressed) => {
+        state[key.includes("Alt") ? "session" : "press"] = pressed;
+        return true;
+      },
+      unregister(key) {
+        delete state[key.includes("Alt") ? "session" : "press"];
+      },
     },
     screen: { getPrimaryDisplay: () => ({ workArea: area }) },
   };
@@ -61,7 +66,7 @@ function ask(options) {
   const step = { action: "type", text: "A long text. ".repeat(200) };
   state.answer = "open";
   module.exports
-    .approve({ step, signal, kind: "send" }, tr, {
+    .approve({ step, signal, kind: "send", category }, tr, {
       onShortcut: () => state.presses++,
       ...options,
     })
@@ -98,6 +103,46 @@ test("keys that are held down never allow a text that nobody read", async () => 
   for (const ms of [990, 33, 33, 500, 33])
     assert.equal(await question.after(ms), "open");
   assert.equal(await question.after(1000), true);
+});
+
+test("the session choice requires an offer, a visible panel and a read preview", async () => {
+  const mandatory = ask();
+  mandatory.tell("opensky:read");
+  mandatory.now += 500;
+  mandatory.tell("opensky:review", "session");
+  await new Promise(setImmediate);
+  assert.equal(mandatory.answer, false);
+  const panel = ask({}, "send");
+  panel.tell("opensky:review", "session");
+  panel.session();
+  assert.equal(panel.pages, 1);
+  panel.tell("opensky:read");
+  panel.tell("opensky:review", "session");
+  await new Promise(setImmediate);
+  assert.equal(panel.answer, "open");
+  panel.now += 1100;
+  panel.session();
+  await new Promise(setImmediate);
+  assert.equal(panel.answer, "session");
+  assert(!panel.session && !panel.press);
+});
+
+test("a spoken session choice cannot skip the end of a long review", async () => {
+  let say;
+  const panel = ask(
+    {
+      listen: ({ answer }) => {
+        say = answer;
+      },
+    },
+    "send",
+  );
+  say("session");
+  assert.equal(panel.pages, 1);
+  panel.tell("opensky:read");
+  say("session");
+  await new Promise(setImmediate);
+  assert.equal(panel.answer, "session");
 });
 
 test("a short text needs only one press", async () => {

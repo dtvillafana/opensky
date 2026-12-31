@@ -2,14 +2,14 @@
 
 # Every screen
 
-114 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
+115 screens. Open [the prototype](prototype.html) in a browser to use them, or add a name to its address to go straight to one, such as `prototype.html#ask-send`. [FLOWS.md](FLOWS.md) explains the order, and [DESIGN.md](../DESIGN.md) the rules.
 
 - [Setup](#setup) (8)
 - [Choose your AI](#choose-your-ai) (16)
 - [Permissions](#permissions) (5)
 - [Practice](#practice) (5)
 - [The bar](#the-bar) (11)
-- [Asking first](#asking-first) (8)
+- [Asking first](#asking-first) (9)
 - [On screen marks](#on-screen-marks) (4)
 - [Settings](#settings) (24)
 - [Menus](#menus) (6)
@@ -316,6 +316,12 @@
 `ask-type` · Shows the exact words.
 
 <img src="screens/ask-type.jpg" width="500" alt="Type" />
+
+### Switch workspaces
+
+`ask-workspace` · Linux · Allow one workspace switch or all switches this session.
+
+<img src="screens/ask-workspace.jpg" width="500" alt="Switch workspaces" />
 
 ### Pay
 

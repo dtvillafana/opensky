@@ -58,8 +58,28 @@ const verbs = {
   double_click: "Double-click “{name}”?",
   right_click: "Right-click “{name}”?",
 };
+const categories = {
+  workspace: "workspace switches",
+  windowMove: "moving windows",
+  focus: "focus changes",
+  binding: "other Hyprland shortcuts",
+  click: "clicks",
+  unknownClick: "unidentified clicks",
+  press: "keyboard shortcuts",
+  unknownKey: "unknown shortcuts",
+  type: "typing",
+  submit: "multiline typing",
+  pay: "payments",
+  delete: "deletions",
+  send: "sending and sharing",
+  run: "commands",
+  move: "moves and renames",
+  agree: "approvals and installs",
+  record: "screen recordings",
+  copy_region: "copying screenshots",
+};
 function question(
-  { step, item, kind, app, words = "", strict, browser },
+  { step, item, kind, app, words = "", strict, browser, category },
   tr,
   { number, keys = "", platform = process.platform } = {},
 ) {
@@ -154,6 +174,17 @@ function question(
     title = tr("Click here?");
     details = effect();
   }
+  const parts = category?.split("+");
+  const session =
+    parts &&
+    parts.every((part) => Object.hasOwn(categories, part)) &&
+    tr("Allow {category} this session", {
+      category: parts.map((part) => tr(categories[part])).join(" + "),
+    });
+  if (parts?.includes("workspace"))
+    details += "\n" + tr("Your AI may see each workspace you switch to.");
+  if (parts?.includes("binding"))
+    details += "\n" + tr("These shortcuts can run commands.");
   if (browser && kind === "agree")
     details += "\n" + tr("In {app}.", { app: where });
   if (browser && item?.scope)
@@ -162,23 +193,38 @@ function question(
     details += "\n“" + visible(step.text) + "”";
   no = tr(no);
   const say = (number) => tr("Allow {number}", { number });
+  const saySession = (number) => tr("Session {number}", { number });
   // With a number, the question can be answered by voice.
   const spoken = number && {
     yes: tr("Allow"),
     no,
     number,
+    session: session && saySession("").trim(),
     // What Whisper gets to know about the answer. It's never the number itself:
     // after a hint like this, a noise can come back as one of its words.
     hint: examples
-      .map((n) => say(n) + (/\p{Script=Han}/u.test(say(n)) ? "。" : ". "))
+      .map((n, i) => (session && i ? saySession(n) : say(n)))
+      .map((text) => text + (/\p{Script=Han}/u.test(text) ? "。" : ". "))
       .join("")
       .trim(),
     strict: !!strict,
   };
-  const how = spoken
-    ? tr("Say “{yes}” or “{no}”", { yes: say(number), no })
-    : keys && tr("{keys} allows. Esc cancels.", { keys });
-  return { title, details, no, yes: tr("Allow"), how, spoken, click };
+  const how = !spoken
+    ? keys &&
+      (session
+        ? tr("{keys} allows once. Add {alt} for this session. Esc cancels.", {
+            keys,
+            alt: platform === "darwin" ? "⌥" : "Alt",
+          })
+        : tr("{keys} allows. Esc cancels.", { keys }))
+    : session
+      ? tr("Say “{yes}”, “{session}” or “{no}”", {
+          yes: say(number),
+          session: saySession(number),
+          no,
+        })
+      : tr("Say “{yes}” or “{no}”", { yes: say(number), no });
+  return { title, details, no, yes: tr("Allow"), session, how, spoken, click };
 }
 
 // A new number for each question. A video, a recording or an answer to an

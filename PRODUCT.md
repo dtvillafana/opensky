@@ -753,6 +753,8 @@ This is how Opensky earns trust. It doesn’t ask about every click, because peo
 
 The number is on the screen, in the question. Each question has a new one. You never need a keyboard or a mouse to answer.
 
+**Allow for this session.** The extra button names what you’re allowing, such as **Allow typing this session**. Say “Session 47” with the number shown, or add Alt (Option on a Mac) to the displayed approval shortcut. This choice covers later actions in that category across apps and requests. For example, approving payments can cover a different amount or recipient. Use **Allow** to check each one. **Stop** clears all session choices. Without voice, the session also ends after 90 seconds of inactivity.
+
 **How it decides.** Opensky looks at the name of the button, in 16 languages, at the app in front and at the key. It knows what buttons such as “Delete”, “Don’t Save”, “Send”, “Replace”, “Install”, “Accept” and “Place your order” are called in all of them, with the words that macOS, Windows and large shops use. Return runs a command in a terminal and sends a message in a chat, for example. An editor with a terminal, such as VS Code, Rider or Android Studio, counts as one, because Opensky can’t tell which part of it has the keys. The AI also has to say what each step causes. If Opensky can’t tell, it asks. Answering a cookie notice isn’t accepting terms, so it doesn’t ask about that. If a button says just “Accept” or “Agree”, a button near it such as “Cookie settings” or “Reject all” tells Opensky that it’s a cookie notice. In Spanish and Arabic, the usual word for “Accept” is also on every OK button. Alone it doesn’t count there. A headline or a search result that mentions deleting or paying isn’t a button, and an order history doesn’t order anything. If the AI calls opening them harmless, there’s no question.
 
 **You can change it** under **Settings → Ask before**:
@@ -781,6 +783,7 @@ The number is on the screen, in the question. Each question has a new one. You n
 | **ASK-10** | After “Allow”, Opensky checks the app and the target once more. For typing and keys, the target is the box that gets them. If they changed, it doesn’t act. Something moving elsewhere on the screen doesn’t count. On a Mac, a click on “Allow” brings Opensky forward, so it first gives the keyboard back to the app you were in. |
 | **ASK-11** | Clicking a number always asks, and so do the sensitive steps of a workflow, even with **Never**. |
 | **ASK-12** | If you say no or don’t answer, nothing is done, and you can ask for it again with one button. |
+| **ASK-13** | Only the separate session choice can cover later steps. Voice requires the current number. Remember the category in memory after the step succeeds. Match the full combination of effects, and keep checking the target and takeover on every step. Numbered selections, sensitive workflow steps and separate-browser actions always need fresh approval. Clear choices on Stop, session end, quit or a change to **Ask before**. |
 
 **It can still miss something.** A page can give a button a harmless name. [What it can miss](SECURITY.md#when-opensky-asks-first)
 
@@ -804,6 +807,7 @@ The number is on the screen, in the question. Each question has a new one. You n
 </tr>
 <tr>
 <td align="center" width="33%"><img src="design/screens/settings-ask-never.jpg" width="280" alt="Ask before: never"><br>Ask before: never<br><code>settings-ask-never</code></td>
+<td align="center" width="33%"><img src="design/screens/ask-workspace.jpg" width="280" alt="Allow one workspace switch or all switches this session"><br>Hyprland workspace switch (prototype)<br><code>ask-workspace</code></td>
 </tr>
 </table>
 

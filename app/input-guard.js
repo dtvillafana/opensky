@@ -347,9 +347,11 @@ async function waitForRelease(
   }
 }
 
-function waitForApprovalRelease(held, options) {
-  // Ctrl+Shift+Enter including the left and right modifier variants.
-  return waitForRelease(held, [13, 16, 17, 0xa0, 0xa1, 0xa2, 0xa3], options);
+function waitForApprovalRelease(held, { session, ...options } = {}) {
+  // Ctrl+Shift+Enter, plus Alt only for the session choice.
+  const keys = [13, 16, 17, 0xa0, 0xa1, 0xa2, 0xa3];
+  if (session) keys.push(18, 0xa4, 0xa5);
+  return waitForRelease(held, keys, options);
 }
 
 // People who type fast press Enter before the last letter is up. `keys` are the

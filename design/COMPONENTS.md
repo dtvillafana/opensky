@@ -97,6 +97,8 @@ A sheet that asks one question.
 
 **In the app.** `app/controls/review.html`, `review.js` and `question.js`. It’s a separate window that covers the bar, so nothing in the bar can answer. It never takes the keyboard from the app you’re using. Running a command and a shortcut Opensky doesn’t know need a hand too, like paying and deleting.
 
+**Session choice.** Optional desktop reviews have one full-width secondary button above the usual pair. It names the category, such as **Allow typing this session**. It stays disabled until the preview is ready and the text has been read. Say “Session 47” with the current number or add Alt (Option on a Mac) to the approval shortcut. **Allow** still covers one step. Numbered selections, sensitive workflow steps and separate-browser actions keep only the usual pair.
+
 ## Notice
 
 `note()` in the script · see `off-offline`, `update-daily`, `update-ready`

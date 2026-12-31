@@ -16,7 +16,7 @@ const {
   usesReference,
 } = require("../commands");
 const { unsupported } = require("../window-only");
-const { cost, needsNumber } = require("./cost");
+const { assessment, needsNumber } = require("./cost");
 
 const uncertain =
   "No visible change. Inspect the next image. Do not repeat this input or assume it worked.";
@@ -262,7 +262,13 @@ class Guard {
       barWas,
       mouse,
     });
+    this.forgetApprovals();
     this.reset();
+  }
+  // Requests reset independently. Replace the set at a session boundary so
+  // even a late completion can only add to the old session.
+  forgetApprovals() {
+    this.sessionApprovals = new Set();
   }
   asks(step, item, kind) {
     // A numbered selection is chosen locally from a badge, so it always gets
@@ -749,7 +755,7 @@ class Guard {
   async before(
     step,
     check,
-    { requireReview = false, background = false, putBack } = {},
+    { requireReview = false, background = false, putBack, binding } = {},
   ) {
     const { signal, observation, capture } = this;
     this.cached = null;
@@ -825,7 +831,7 @@ class Guard {
         throw Error("Paused · That action had no visible effect.");
       }
     }
-    const review = needsReview(step, item);
+    const review = !!binding || needsReview(step, item);
     if (step.action === "move" && step.x != null && observation) {
       const now = await this.read();
       signal.throwIfAborted();
@@ -858,11 +864,14 @@ class Guard {
     const app = review && !background ? this.front() : null;
     const near = (other) => item && Math.abs(other.y - item.y) < 300;
     const around = items.filter(near).map(({ name }) => name);
-    const kind = review ? cost(step, { item, around, app }) : null;
+    const { kind, category } = review
+      ? assessment(step, { item, around, app, binding })
+      : { kind: null };
     // Clicking Allow, or pressing its shortcut, is the person's doing too, but
     // it changes nothing else. A long text takes a few presses.
-    let allowed;
-    if (review && (requireReview || this.asks(step, item, kind))) {
+    let allowed, remember;
+    if (review && (binding || requireReview || this.asks(step, item, kind))) {
+      const offer = requireReview || item?.number != null ? null : category;
       const typed = this.typed;
       const words = await this.written(app, item);
       signal.throwIfAborted();
@@ -875,15 +884,21 @@ class Guard {
         app,
         words,
         strict: needsNumber(step, kind),
+        category: offer,
       };
-      const answer = await this.approve(proposal);
-      if (!answer) throw Error("Action cancelled");
-      allowed = answer;
+      const approvals = this.sessionApprovals;
+      const reused = offer && approvals.has(offer);
+      allowed = reused
+        ? { clicks: 0, strokes: 0 }
+        : await this.approve(proposal);
+      if (!allowed) throw Error("Action cancelled");
+      if (offer && allowed.remember) remember = () => approvals.add(offer);
       this.answered = true;
       signal.throwIfAborted();
-      await this.delay(85);
+      // Without a panel there is no approval click or focus change to ignore.
+      if (!reused) await this.delay(85);
       signal.throwIfAborted();
-      await check(true);
+      await check(!reused);
       // The question was about this app. Never answer it in another one.
       if (app && this.front()?.id !== app.id) stale();
       // It also quoted words from one window, so the key must go to that one.
@@ -891,6 +906,7 @@ class Guard {
       signal.throwIfAborted();
     }
     const before = { frame, target: item?.target };
+    if (remember) before.remember = remember;
     // Someone chose or allowed exactly this one, so no other one will do.
     before.exact = !!(goal || allowed || background || observation?.exact);
     before.unique = item?.unique;
@@ -1081,7 +1097,7 @@ class Guard {
         throw Error(
           "Paused · Couldn’t confirm this button. No second click was sent.",
         );
-      return { pressed: true, hands };
+      return { pressed: true, hands, remember };
     }
     return before;
   }

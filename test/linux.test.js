@@ -9,6 +9,109 @@ const hypr = {
   HYPRLAND_INSTANCE_SIGNATURE: "test",
   WAYLAND_DISPLAY: "wayland-1",
 };
+test("Hyprland discovers remapped shortcuts, opaque callbacks and inactive submaps without command text", async () => {
+  const bind = {
+    modmask: 5,
+    submap: "",
+    dispatcher: "__lua",
+    key: "Z",
+    description: "Move window to Notes workspace",
+    arg: "21",
+  };
+  const rows = [
+    bind,
+    { ...bind, key: "Y", description: "Focus right / cycle group" },
+    { ...bind, key: "B", description: "Move window left / reorder group" },
+    {
+      ...bind,
+      key: "T",
+      dispatcher: "exec",
+      arg: "private command",
+      description: "Open editor",
+    },
+    { ...bind, submap: "resize", description: "Grow window" },
+    { ...bind, key: "A", description: "secret token" },
+    { ...bind, key: "F1", description: "Help" },
+  ];
+  const driver = linux(hypr, async (_, args) =>
+    JSON.stringify(args[1] === "binds" ? rows : "default"),
+  );
+  const bindings = await driver.bindings();
+  assert.match(bindings.hint, /ctrl\+shift\+z/);
+  for (const label of ["Notes", "Open editor", "resize", "Grow window", "Help"])
+    assert.ok(bindings.hint.includes(label));
+  assert.doesNotMatch(bindings.hint, /private command|secret token/);
+  assert.match(
+    bindings.lookup("shift+ctrl+z").operation,
+    /window.move.*name:Notes/,
+  );
+  assert.match(bindings.lookup("ctrl+shift+y").operation, /group.next/);
+  assert.match(bindings.lookup("ctrl+shift+b").operation, /move_window.*false/);
+  assert.equal(bindings.lookup("ctrl+shift+t").operation, undefined);
+  assert.equal(bindings.lookup("meta+2"), undefined);
+  rows.push({ ...bind, description: "Switch to Wrong workspace" });
+  assert.throws(
+    (await driver.bindings()).lookup.bind(null, "ctrl+shift+z"),
+    /target changed/,
+  );
+  rows.pop();
+  bind.description = 'Switch to a");bad() workspace';
+  assert.equal(
+    (await driver.bindings()).lookup("ctrl+shift+z").operation,
+    undefined,
+  );
+});
+
+test("Hyprland rechecks submaps and opaque bindings before sending an approved chord", async () => {
+  const controller = new AbortController();
+  const sent = [];
+  const pid = process.pid + 11;
+  let mode = "default";
+  const row = {
+    key: "T",
+    modmask: 64,
+    submap: "",
+    dispatcher: "exec",
+    arg: "private",
+    description: "Open editor",
+  };
+  const driver = linux(hypr, async (file, args) => {
+    if (file === "wtype") return sent.push(args);
+    assert.equal(file, "hyprctl");
+    if (args[1] === "activewindow")
+      return JSON.stringify({ pid, address: "0x23" });
+    if (args[1] === "submap") return JSON.stringify(mode);
+    assert.equal(args[1], "binds");
+    return JSON.stringify([row]);
+  });
+  const approved = (await driver.bindings()).lookup("meta+t");
+  const send = (check = () => {}) =>
+    driver.performShortcut(
+      "meta+t",
+      approved,
+      controller.signal,
+      `${pid}:0x23`,
+      check,
+    );
+  await send();
+  mode = "resize";
+  await assert.rejects(send(), /target changed/);
+  mode = "default";
+  row.arg = "replaced";
+  await assert.rejects(send(), /target changed/);
+  row.arg = "private";
+  await assert.rejects(
+    send(() => (mode = "resize")),
+    /target changed/,
+  );
+  mode = "default";
+  await assert.rejects(
+    send(() => controller.abort()),
+    /aborted/,
+  );
+  assert.deepEqual(sent, [["-M", "logo", "-k", "t", "-m", "logo"]]);
+});
+
 test("only a native X11 session uses the XRandR screen ID conversion", () => {
   const env = { DISPLAY: ":1", XDG_SESSION_TYPE: "x11" };
   assert.equal(linux(env).x11, true);

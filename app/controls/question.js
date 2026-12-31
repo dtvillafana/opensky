@@ -59,7 +59,7 @@ const verbs = {
   right_click: "Right-click “{name}”?",
 };
 function question(
-  { step, item, kind, app, words = "", strict, browser },
+  { step, item, kind, app, words = "", strict, browser, shortcut, direct },
   tr,
   { number, keys = "", platform = process.platform } = {},
 ) {
@@ -99,7 +99,15 @@ function question(
       "Opensky can’t read what this button does. Check the picture first.",
     );
   };
-  if (browser && (action === "type" || action === "select")) {
+  if (
+    shortcut &&
+    action === "press" &&
+    (direct || !kind || kind === "unknown")
+  ) {
+    const keys = keyNames(step.text, platform);
+    title = direct ? `${visible(shortcut)}?` : tr("Press {keys}?", { keys });
+    details = direct ? `Hyprland · ${keys}` : `Hyprland · ${visible(shortcut)}`;
+  } else if (browser && (action === "type" || action === "select")) {
     title =
       action === "select"
         ? tr("Choose an option for “{name}”?", { name })
@@ -154,6 +162,8 @@ function question(
     title = tr("Click here?");
     details = effect();
   }
+  if (shortcut && !direct && kind && kind !== "unknown")
+    details += `\nHyprland · ${visible(shortcut)}`;
   if (browser && kind === "agree")
     details += "\n" + tr("In {app}.", { app: where });
   if (browser && item?.scope)
@@ -173,7 +183,8 @@ function question(
       .map((n) => say(n) + (/\p{Script=Han}/u.test(say(n)) ? "。" : ". "))
       .join("")
       .trim(),
-    strict: !!strict,
+    // Hyprland can bind even a familiar key to a command.
+    strict: !!shortcut || !!strict,
   };
   const how = spoken
     ? tr("Say “{yes}” or “{no}”", { yes: say(number), no })

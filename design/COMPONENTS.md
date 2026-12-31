@@ -95,7 +95,7 @@ A sheet that asks one question.
 
 **Accessibility.** `alertdialog`, labelled by the question and described by the details.
 
-**In the app.** `app/controls/review.html`, `review.js` and `question.js`. It’s a separate window that covers the bar, so nothing in the bar can answer. It never takes the keyboard from the app you’re using. Running a command and a shortcut Opensky doesn’t know need a hand too, like paying and deleting.
+**In the app.** `app/controls/review.html`, `review.js` and `question.js`. It’s a separate window that covers the bar, so nothing in the bar can answer. It never takes the keyboard from the app you’re using. For commands, unknown shortcuts and shortcuts bound in Hyprland, voice approval needs the number, just as it does for payments and deletions.
 
 ## Notice
 

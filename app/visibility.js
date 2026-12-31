@@ -199,9 +199,15 @@ class Visibility {
   // rechecking the target, unless the user has taken focus. On Hyprland it
   // takes a moment and would land on the question, which has its own Stop.
   review(visible) {
+    // The pinned XWayland panel already has Stop. Mapping the bar behind
+    // it duplicates the header and can take focus away from the target.
+    if (this.hypr) {
+      if (visible) this.park();
+      return;
+    }
     if (!this.parked || this.win.isDestroyed()) return;
     if (visible) {
-      if (!this.hypr) this.show();
+      this.show();
     } else if (this.handoff?.hidden) this.cancelFocus();
     else if (!this.win.isFocused()) this.hide();
   }

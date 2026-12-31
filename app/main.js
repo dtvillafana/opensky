@@ -3107,13 +3107,22 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     const p =
       s.x != null && (a === "move" || pointerInput) && gridPoint(bounds, s);
     const shown = ownPointer && p ? showPointer(s, p, bounds) : null;
-    const before = localOnly
-      ? {}
-      : await guard.before(s, check, {
-          requireReview: !!resolveStep,
-          background,
-          putBack,
-        });
+    let binding;
+    if (a === "press" && driver.bindings) {
+      const previous = checkCapture && guard.capture?.bindings;
+      binding = (await driver.bindings(signal)).lookup(s.text);
+      if (previous && previous.lookup(s.text)?.id !== binding?.id)
+        throw Error("Paused · The target changed. Ask again.");
+    }
+    const before =
+      localOnly && !binding
+        ? {}
+        : await guard.before(s, check, {
+            requireReview: !!resolveStep,
+            background,
+            putBack,
+            binding,
+          });
     if (token !== epoch) throw Error("Cancelled");
     if (windowOnly.active && a === "click" && !before.pressed)
       throw Error(unsupported);
@@ -3400,7 +3409,15 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         globalShortcut.isRegistered("Escape");
       if (sendEscape) globalShortcut.unregister("Escape");
       try {
-        await driver.press(s.text, signal, target);
+        if (driver.performShortcut)
+          await driver.performShortcut(
+            s.text,
+            binding,
+            signal,
+            target,
+            checkKeys,
+          );
+        else await driver.press(s.text, signal, target);
         // A text expander or a keyboard remapper looks at each key first and
         // passes it on a moment later. Until then, our shortcut would catch it
         // and end this request.
@@ -3489,6 +3506,18 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     if (!localOnly) await delay(config.slow ? 250 : 55);
     await verify();
+    // A desktop shortcut can reveal a different workspace, window or mode.
+    // Never send the tail of a batch into a view the model hasn't seen.
+    if (binding && !resolveStep) {
+      if (index + 1 < steps.length)
+        result = [
+          result,
+          "Remaining actions skipped. Inspect the new desktop before continuing.",
+        ]
+          .filter(Boolean)
+          .join(" ");
+      break;
+    }
     if (
       split &&
       workScreen.automatic &&
@@ -3685,8 +3714,17 @@ function connect() {
       return inPlace(() => runWorkflow(text, true));
     },
     controlRefs: namesShared(),
-    observe: (frame, share = true) =>
-      guard.observe(frame, share && namesShared()),
+    observe: async (frame, share = true) => {
+      const { signal } = guard;
+      const controls = await guard.observe(frame, share && namesShared());
+      if (!frame || !share || !driver.bindings) return controls;
+      const capture = guard.capture;
+      const shortcuts = await driver.bindings(signal).catch(() => null);
+      signal.throwIfAborted();
+      if (guard.capture !== capture || !capture) throw Error("Cancelled");
+      capture.bindings = shortcuts;
+      return [controls, shortcuts?.hint].filter(Boolean).join("\n");
+    },
     bind: (frame) =>
       bindScreen(frame, {
         display: left.pictures.includes(frame) ? left.display : shared(),

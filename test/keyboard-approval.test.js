@@ -80,6 +80,10 @@ function desktop(platform, client, extra = {}, wait = async () => {}, app) {
     "./setup-window": {},
     "./presence": {},
     "./linux": { linux: () => driver },
+    "./local-services": {
+      ...require("../app/local-services"),
+      ready: async () => {},
+    },
     "./updates": { Updates: class {} },
     "node:child_process": {
       execFile(file, args, done) {
@@ -109,10 +113,10 @@ function desktop(platform, client, extra = {}, wait = async () => {}, app) {
       reviewing: () => false,
       reviewCount: () => 0,
       patchMatches: (a, b) => a === b,
-      async approve({ step }) {
+      async approve({ step, ...proposal }, tr, options) {
         state.approvals.push(step.action);
-        if (step.action !== "click") await state.onReview?.();
-        return true;
+        if (step.action !== "click") await state.onReview?.(proposal, options);
+        return state.allow ?? true;
       },
     },
     "node:timers/promises": {
@@ -289,8 +293,115 @@ function hyprland() {
     await turn();
   };
   const down = () => desk.act([{ action: "press", text: "down" }], true);
-  return { desk, win, releases, focus, blur, remap, down };
+  return { desk, win, releases, focus, blur, remap, down, visibility };
 }
+
+test("Hyprland leaves the parked bar hidden under the approval panel", async () => {
+  const { win, visibility, releases } = hyprland();
+  visibility.review(true);
+  await turn();
+  assert.equal(win.isVisible(), false);
+  visibility.review(false);
+  assert.equal(win.isVisible(), false);
+  assert.equal(releases.length, 0);
+});
+
+test("Hyprland reviews the discovered destination and never types a workspace chord", async () => {
+  for (const mode of [
+    "allow",
+    "cancel",
+    "stop",
+    "switch",
+    "rebind",
+    "before review",
+    "resize",
+    "ordinary",
+  ]) {
+    const actions = [];
+    let description = "Switch to Second Desk workspace";
+    const driver = linux(
+      { HYPRLAND_INSTANCE_SIGNATURE: "test" },
+      async (file, args) => {
+        assert.equal(file, "hyprctl");
+        if (args[1] === "binds")
+          return JSON.stringify([
+            {
+              key: "B",
+              modmask: 9,
+              submap: "",
+              dispatcher: "__lua",
+              description,
+              arg: "31",
+            },
+          ]);
+        if (args[1] === "submap") return '"default"';
+        if (args[1] === "monitors")
+          return JSON.stringify([
+            {
+              name: "DP-1",
+              x: 0,
+              y: 0,
+              width: 1000,
+              height: 1000,
+              scale: 1,
+              transform: 0,
+            },
+          ]);
+        if (args[1] === "cursorpos") return '{"x":500,"y":500}';
+        if (args[1] === "activewindow")
+          return JSON.stringify({
+            pid: process.pid + 10,
+            address: desk.focus === "editor" ? "0x123" : "0x456",
+            at: [0, 0],
+            size: [mode === "resize" && desk.frame > 1 ? 800 : 1000, 1000],
+            xwayland: false,
+          });
+        actions.push(args);
+        return "ok";
+      },
+    );
+    const desk = desktop("linux", null, driver);
+    desk.driver.keyboardTarget = driver.keyboardTarget;
+    desk.guard.access.focus = async () => null;
+    desk.guard.saw("1");
+    const client = desk.here();
+    const hint = await client.observe("1");
+    assert.match(hint, /alt\+shift\+b/);
+    const bound = client.bind("1");
+    if (mode === "before review") description = "Switch to Third workspace";
+    desk.allow = mode !== "cancel";
+    const listening = mode === "allow" || mode === "cancel";
+    if (listening) desk.listen();
+    desk.onReview = (proposal, { listen, globalKeys }) => {
+      if (mode !== "ordinary") {
+        assert.equal(proposal.direct, true);
+        assert.match(proposal.shortcut, /Second Desk/);
+        assert.equal(globalKeys, false);
+        assert.equal(typeof listen, listening ? "function" : "undefined");
+      }
+      desk.frame++;
+      if (mode === "stop") desk.cancel();
+      if (mode === "switch") desk.focus = "chat";
+      if (mode === "rebind") description = "Switch to Third workspace";
+    };
+    const run = bound([
+      { action: "press", text: mode === "ordinary" ? "meta+2" : "shift+alt+b" },
+      type,
+    ]);
+    if (mode === "allow") {
+      await run;
+      assert.equal(actions.length, 1);
+      assert.equal(actions[0][0], "eval");
+      assert.match(actions[0][1], /name:Second Desk/);
+      assert.match(actions[0][1], /0x123/);
+    } else {
+      await assert.rejects(run, /cancelled|aborted|target changed/i);
+      assert.deepEqual(actions, []);
+    }
+    assert.deepEqual(desk.approvals, mode === "before review" ? [] : ["press"]);
+    assert.deepEqual(desk.keys, []);
+  }
+});
 
 test("Hyprland waits for both a successful release and blur in either order", async () => {
   for (const blurFirst of [false, true]) {

@@ -9,6 +9,7 @@ const { waylandCommands, scrollSteps } = require("./wayland");
 const { keyTaker } = require("./x11-focus");
 const { spareKeys } = require("./x11-keys");
 const { x11Bare } = require("./x11-pointer");
+const { bindings } = require("./hyprland");
 
 function run(file, args, stdin, signal) {
   signal?.throwIfAborted();
@@ -287,8 +288,8 @@ function linux(env = process.env, exec = run, keys = spareKeys({ env })) {
     if (output.toString().trim() !== "ok")
       throw Error("Hyprland rejected the action. Check your Hyprland version.");
   }
-  // Runs in one go, so nothing can come in between. Never put text in it that
-  // came from a window or a model.
+  // Runs in one go. Only fixed operations, validated addresses and restricted
+  // workspace identifiers belong here. Never interpolate model or window text.
   async function script(lua, signal) {
     const output = await exec("hyprctl", ["eval", lua], undefined, signal);
     if (output.toString().trim() !== "ok")
@@ -454,7 +455,32 @@ function linux(env = process.env, exec = run, keys = spareKeys({ env })) {
       : env.WAYLAND_DISPLAY
         ? undefined
         : x11Focus,
-    ...(hypr && { windowAt: hyprWindowAt }),
+    ...(hypr && {
+      windowAt: hyprWindowAt,
+      bindings: (signal) => bindings(exec, signal),
+      async performShortcut(value, binding, signal, expected, check) {
+        // The focus and display checks can wait on the compositor. A mode
+        // switch while they run must invalidate even an ordinary key.
+        await check();
+        signal.throwIfAborted();
+        const now = (await bindings(exec, signal)).lookup(value);
+        if (now?.id !== binding?.id)
+          throw Error("Paused · The target changed. Ask again.");
+        signal.throwIfAborted();
+        if (!now?.operation) return this.press(value, signal, expected);
+        const window = await hyprWindow(signal);
+        if (!expected || target(window) !== expected)
+          throw Error("Paused · The target changed. Ask again.");
+        signal.throwIfAborted();
+        // Check again inside the compositor, in the same turn as dispatch.
+        await script(
+          `local w = hl.get_active_window()
+assert(w and w.pid == ${window.pid} and w.address == "${window.address}")
+${now.operation}`,
+          signal,
+        );
+      },
+    }),
     ...(x11 && {
       windowAt,
       bare: x11Bare({ env }),

@@ -71,6 +71,7 @@ const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
+const { OpenCodeGo, goModels } = require("./opencode-go");
 const {
   ready,
   whisperReady,
@@ -447,7 +448,7 @@ function problem(message) {
   );
 }
 const primary = () => screen.getPrimaryDisplay();
-const workScreen = new WorkScreen(screen, { x11: driver.x11 });
+const workScreen = new WorkScreen(screen, { x11: driver.x11 || driver.hypr });
 // The chosen screen by the number and size it has in Settings. The window that
 // has focus may be the wrong one, so never name that as a target.
 function screenName() {
@@ -529,8 +530,8 @@ const windowOnly = new WindowOnly(
       fetchWindowIcons: false,
     }),
 );
-// GNOME uses the portal's screen picker. Hyprland supports one output.
-const manyScreens = !linux || driver.x11;
+// GNOME uses the portal's screen picker.
+const manyScreens = !linux || driver.x11 || driver.hypr;
 const multiple = () =>
   !windowOnly.active && manyScreens && workScreen.all().length > 1;
 // On GNOME the person picks which display to share.
@@ -566,6 +567,26 @@ const areaOf = (display) => {
     height: height * scale,
   };
 };
+function hyprSelection() {
+  if (!driver.hypr) return;
+  const displays = workScreen.all().map((d) => ({ id: d.id, ...areaOf(d) }));
+  if (displays.length) return { displays, id: shared().id };
+}
+// Keep the compositor output paired with the same Electron display for the
+// entire request, including the wait between a picture and its use.
+const sharedOutputs = new Map();
+async function compositorOutput(signal) {
+  const selection = hyprSelection();
+  const output = await driver.monitor(signal, selection);
+  signal?.throwIfAborted();
+  if (selection && selection.displays.length > 1) {
+    const previous = sharedOutputs.get(selection.id);
+    if (shared().id !== selection.id || (previous && previous !== output.name))
+      throw Error("Display changed. Ask again.");
+    sharedOutputs.set(selection.id, output.name);
+  }
+  return output;
+}
 // On X11, a file manager can draw the empty desktop as one window over every
 // display. It says nothing about the one somebody is using.
 const coversAll = (frame) =>
@@ -580,7 +601,17 @@ const coversAll = (frame) =>
   });
 // Undefined if no window in view has the keyboard. Some window managers park it
 // on a dot outside every display when the last window closes.
-async function x11Frame() {
+async function linuxFrame() {
+  if (driver.hypr) {
+    const at = await driver.windowAt(guard.signal, hyprSelection());
+    if (!at) return null;
+    const { x, y } = sharedArea();
+    return {
+      ...at.frame,
+      x: at.frame.x + x - at.bounds.x,
+      y: at.frame.y + y - at.bounds.y,
+    };
+  }
   if (!driver.frame) return null;
   const frame = await driver.frame(guard.signal).catch(() => null);
   const inView = ({ x, y, width, height }) =>
@@ -597,7 +628,7 @@ async function x11Frame() {
 // The desktop itself is on every screen, so it's on the shared one too.
 async function windowFrame() {
   if (linux) {
-    const frame = await x11Frame();
+    const frame = await linuxFrame();
     // Without a window in view, keys can't reach one on another screen.
     const none = frame === undefined || (frame && coversAll(frame));
     return none ? sharedArea() : frame;
@@ -648,7 +679,8 @@ const guard = new Guard({
     return Math.max(width, height);
   },
   windowFrame,
-  windowAt: () => driver.windowAt?.(guard.signal).catch(() => null),
+  windowAt: () =>
+    driver.windowAt?.(guard.signal, hyprSelection()).catch(() => null),
   // Without any window in view, keys can't reach one on another screen.
   anyFrame: () => {
     const frame = topFrame();
@@ -692,7 +724,7 @@ const guard = new Guard({
     let pressed = 0,
       clicked = false,
       touched = false;
-    const spoken = await canHearAnswer(proposal.signal);
+    const spoken = !proposal.shortcut && (await canHearAnswer(proposal.signal));
     const globalKeys = driver.approvalKeys
       ? await driver.approvalKeys(proposal.signal).catch(() => false)
       : !driver.gnome;
@@ -1428,6 +1460,7 @@ handle("models", async () => {
   const list = {
     openrouter: async () => (routerList = await catalog()),
     trustedrouter: trustedRouterModels,
+    "opencode-go": goModels,
     vercel: gatewayModels,
     deepseek: async () =>
       deepseekModels(readKey("deepseek", config, safeStorage, providerEnv)),
@@ -1565,11 +1598,7 @@ setupHandler("testAccess", async (event) => {
         return testFrame(signal);
       },
       display: () =>
-        windowOnly.active || driver.hypr
-          ? primary()
-          : driver.gnome
-            ? portalMonitor
-            : shared(),
+        windowOnly.active ? primary() : driver.gnome ? portalMonitor : shared(),
       focus: compositor
         ? undefined
         : () =>
@@ -2033,7 +2062,7 @@ async function windowDisplay(signal = guard.signal, noted = false) {
     frame = topFrame();
     if (frame === null) return null;
   } else {
-    frame = await x11Frame();
+    frame = await linuxFrame();
     if (frame === null) return null;
     if (frame && coversAll(frame)) return;
   }
@@ -2152,6 +2181,7 @@ async function followedStep(action, { hand, atApp }) {
 }
 function cancel({ keepWarm = true } = {}) {
   clearThinkingBar();
+  sharedOutputs.clear();
   browser.cancel();
   // Words can interrupt before we know the whole command.
   guard.reset(numbers.active, { keepWarm });
@@ -2459,7 +2489,7 @@ ipcMain.on("result", (event, id, value, error) => {
   if (fromBar(event)) requests.get(id)?.(value, error);
 });
 async function capture(signal) {
-  const output = await driver.monitor(signal);
+  const output = await compositorOutput(signal);
   signal?.throwIfAborted();
   const shot = await driver.screenshot(output.name, signal);
   signal?.throwIfAborted();
@@ -2507,7 +2537,7 @@ async function still() {
 async function captureMedia(kind, arg) {
   if (driver.gnome && kind === "record") shared();
   if (kind === "record") return fromStream(kind, arg);
-  if (compositor) return part(await capture(), kind, arg);
+  if (compositor) return part(await capture(guard.signal), kind, arg);
   if (stills) return part(await still(), kind, arg);
   try {
     return await fromStream(kind, arg);
@@ -2901,7 +2931,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
   let inputDisplay = usePixels && shared();
   const area = () =>
     inputDisplay ? monitorPixels(inputDisplay) : shared().bounds;
-  let bounds = compositor ? await driver.monitor() : area();
+  let bounds = compositor ? await compositorOutput(signal) : area();
   const position = inputDisplay ? pointer.cursor : cursor;
   const checkDisplay = () => {
     if (!inputDisplay) return;
@@ -2939,6 +2969,15 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     // The question just closed. Its app may not have the keyboard back yet.
     if (reviewed && process.platform === "win32") await inFront(() => check());
     if (windowOnly.active) await windowOnly.verify();
+    if (driver.hypr && physical && split) {
+      const current = await compositorOutput(signal);
+      if (
+        ["name", "x", "y", "width", "height"].some(
+          (k) => current[k] !== bounds[k],
+        )
+      )
+        throw Error("Display changed. Ask again.");
+    }
     if (split && physical && !pointed && (await guard.otherScreen()) !== away)
       throw Error(needsFocus);
     // Read the pointer after any pending release, then verify which window
@@ -2975,9 +3014,9 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
   };
   // The work went on to another screen. An AI hasn't seen it yet, so it looks
   // before the next step. A workflow finds its next button there by itself.
-  const relocated = (index) => {
+  const relocated = async (index) => {
     if (inputDisplay) inputDisplay = shared();
-    bounds = area();
+    bounds = driver.hypr ? await compositorOutput(signal) : area();
     if (!checkCapture) return false;
     result =
       "The window is on another display now, and the next image shows that display." +
@@ -3107,13 +3146,22 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     const p =
       s.x != null && (a === "move" || pointerInput) && gridPoint(bounds, s);
     const shown = ownPointer && p ? showPointer(s, p, bounds) : null;
-    const before = localOnly
-      ? {}
-      : await guard.before(s, check, {
-          requireReview: !!resolveStep,
-          background,
-          putBack,
-        });
+    let binding;
+    if (a === "press" && driver.bindings) {
+      const previous = checkCapture && guard.capture?.bindings;
+      binding = (await driver.bindings(signal)).lookup(s.text);
+      if (previous && previous.lookup(s.text)?.id !== binding?.id)
+        throw Error("Paused · The target changed. Ask again.");
+    }
+    const before =
+      localOnly && !binding
+        ? {}
+        : await guard.before(s, check, {
+            requireReview: !!resolveStep,
+            background,
+            putBack,
+            binding,
+          });
     if (token !== epoch) throw Error("Cancelled");
     if (windowOnly.active && a === "click" && !before.pressed)
       throw Error(unsupported);
@@ -3256,7 +3304,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         workScreen.automatic &&
         (await followedStep(a, { hand, atApp }))
       ) {
-        if (relocated(index)) break;
+        if (await relocated(index)) break;
         continue;
       }
       await verify();
@@ -3400,7 +3448,15 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         globalShortcut.isRegistered("Escape");
       if (sendEscape) globalShortcut.unregister("Escape");
       try {
-        await driver.press(s.text, signal, target);
+        if (driver.performShortcut)
+          await driver.performShortcut(
+            s.text,
+            binding,
+            signal,
+            target,
+            checkKeys,
+          );
+        else await driver.press(s.text, signal, target);
         // A text expander or a keyboard remapper looks at each key first and
         // passes it on a moment later. Until then, our shortcut would catch it
         // and end this request.
@@ -3489,6 +3545,20 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     if (!localOnly) await delay(config.slow ? 250 : 55);
     await verify();
+    // A desktop shortcut can reveal a different workspace, window or mode.
+    // Never send the tail of a batch into a view the model hasn't seen.
+    if (binding && !resolveStep) {
+      if (binding.operation && split && workScreen.automatic)
+        placed = undefined;
+      if (index + 1 < steps.length)
+        result = [
+          result,
+          "Remaining actions skipped. Inspect the new desktop before continuing.",
+        ]
+          .filter(Boolean)
+          .join(" ");
+      break;
+    }
     if (
       split &&
       workScreen.automatic &&
@@ -3497,7 +3567,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       !guard.concurrent &&
       (a.includes("click") || a === "press") &&
       (await followedStep(a, { hand })) &&
-      relocated(index)
+      (await relocated(index))
     )
       break;
     if (guard.unverified) break;
@@ -3539,6 +3609,7 @@ function connect() {
     minicpm: MiniCPM,
     openrouter: config.routerAudio ? OpenRouter : OpenRouterText,
     trustedrouter: TrustedRouter,
+    "opencode-go": OpenCodeGo,
     vercel: Vercel,
     deepseek: DeepSeek,
     custom: CustomGateway,
@@ -3685,8 +3756,17 @@ function connect() {
       return inPlace(() => runWorkflow(text, true));
     },
     controlRefs: namesShared(),
-    observe: (frame, share = true) =>
-      guard.observe(frame, share && namesShared()),
+    observe: async (frame, share = true) => {
+      const { signal } = guard;
+      const controls = await guard.observe(frame, share && namesShared());
+      if (!frame || !share || !driver.bindings) return controls;
+      const capture = guard.capture;
+      const shortcuts = await driver.bindings(signal).catch(() => null);
+      signal.throwIfAborted();
+      if (guard.capture !== capture || !capture) throw Error("Cancelled");
+      capture.bindings = shortcuts;
+      return [controls, shortcuts?.hint].filter(Boolean).join("\n");
+    },
     bind: (frame) =>
       bindScreen(frame, {
         display: left.pictures.includes(frame) ? left.display : shared(),
@@ -3882,6 +3962,7 @@ const links = {
   vercel:
     "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys",
   deepseek: "https://platform.deepseek.com/api_keys",
+  "opencode-go": "https://opencode.ai/console",
   trustedrouter: "https://trustedrouter.com/console/api-keys",
   voiceGuide:
     "https://github.com/saadkamal/opensky/blob/main/docs/local.md#add-voice-with-whisper",

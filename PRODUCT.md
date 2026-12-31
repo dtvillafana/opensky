@@ -147,6 +147,8 @@ With a local model, a blank reply can finish a request after the last step ran. 
 
 An AI behind an API key or your own server can also correct a reply that was cut off, is empty or has a broken or unknown call. If a step worked and the AI then sends an empty reply twice, Opensky says that it can’t tell if the task is finished. It never calls that done. An action only runs once the reply says that it’s complete. Google ends it like an ordinary answer, and that counts too. OpenAI streams some models only to accounts it has verified. If it refuses for that reason, Opensky asks for the same answer in one piece. A call that Opensky has seen before and a reply that the AI’s safety filter blocked always end the request.
 
+OpenCode Go allows one correction per view for invalid rectangles, batched zooms and actions that require the full screen. It offers only a single point action, annotation or wait on a close-up. A second invalid close-up stops the request.
+
 ### Rules
 
 | Rule | What must stay true |
@@ -248,6 +250,7 @@ On your own server, choosing a model from the list clears any name you typed, ev
 | OpenRouter | GPT-6.1 Terra | Gemini 3.8 Live |
 | Vercel AI Gateway | GPT-6.1 Terra | – |
 | DeepSeek | DeepSeek Flash | – |
+| OpenCode Go | Kimi K3.2 Flash | – |
 | TrustedRouter | Claude Haiku 5.5 | – |
 
 In **More models**, you can search by the name you see, such as “Claude Haiku 5.5”, or by the model ID, such as `anthropic/claude-haiku-5.5`.
@@ -266,7 +269,7 @@ In **More models**, you can search by the name you see, such as “Claude Haiku 
 
 | Rule | What must stay true |
 | --- | --- |
-| **AI-1** | The AI you have stays connected until the new one works. Back on any way in shows the others, also after a sign-in that didn’t work. From **Switch AI**, it never leads into the first steps of setup. If you set `OPENROUTER_API_KEY`, **Switch AI** lets you return to OpenRouter without pasting the key. It checks the key only when you choose that row. A key you enter yourself is used even if a variable such as `DEEPSEEK_API_KEY` is set on your computer. A key you saved before that still gives way to the variable. |
+| **AI-1** | The AI you have stays connected until the new one works. Back on any way in shows the others, also after a sign-in that didn’t work. From **Switch AI**, it never leads into the first steps of setup. If you set `OPENROUTER_API_KEY` or `OPENCODE_GO_API_KEY`, **Switch AI** lets you return to that service without pasting the key. It checks the key only when you choose that row. OpenCode Go checks subscription coverage through its usage endpoint. A key you enter yourself is used even if a variable such as `DEEPSEEK_API_KEY` is set on your computer. A key you saved before that still gives way to the variable. |
 | **AI-2** | A key is checked before it’s saved, with one small request that carries no voice, screen or request of yours. Only the latest choice can replace the current connection, after a successful response (HTTP 2xx). A late check can’t undo a newer choice or changes you made in Settings. |
 | **AI-3** | A key is only ever sent to the company it belongs to. A server’s key belongs to one address and isn’t sent to another. |
 | **AI-4** | Keys are encrypted by your system. If it can’t do that, Opensky doesn’t save the key. |
@@ -592,7 +595,7 @@ On compatible gateways and OpenAI Responses, Opensky offers a close-up only whil
 
 **A closer look before a click.** In a picture of the whole screen, the private AI, Ollama and MonstarX Studio find the right window but often press the button beside the one they want. A Calculator on a very wide screen is only as big as a stamp there. So before the first click of a request, Opensky asks the same question again about the part around it, enlarged. The click goes where the AI points in that part. If it doesn’t point at anything there, the first place counts. This takes about as long as one more picture. It’s left out if the computer is slow (AI-13) and with **One window only**.
 
-**With several screens** on a Mac, Windows or X11, Opensky works where you do. Each request uses the screen with the window you’re in, or the one with your pointer if no window is open. It stays on that screen until the request ends, even if you click somewhere else meanwhile. If Opensky opens an app and that appears on another screen, it takes a new picture there before the next step. The bar and questions open on the same screen. If you drag the bar, it stays where you put it. A built-in command such as “scroll down” or “click” works at your pointer, whichever screen that’s on.
+**With several screens** on a Mac, Windows, X11 or Hyprland, Opensky works where you do. Each request uses the screen with the window you’re in, or the one with your pointer if no window is open. It stays on that screen until the request ends, even if you click somewhere else meanwhile. If Opensky opens an app on another screen or you approve a Hyprland operation that moves focus there, it takes a new picture there before the next step. The bar and questions open on the same screen. If you drag the bar, it stays where you put it. A built-in command such as “scroll down” or “click” works at your pointer, whichever screen that’s on.
 
 A live conversation can share another screen when you switch windows between requests, even while you’re quiet. Moving the pointer alone doesn’t switch it.
 
@@ -608,7 +611,7 @@ On Windows, the first command after choosing a screen or pressing **Carry on** c
 
 | Rule | What must stay true |
 | --- | --- |
-| **SEE-1** | Opensky shares one screen at a time. Without a choice, that’s the one you use when a request starts, and it only changes during the request if Opensky itself opens a window elsewhere. A live conversation can change screens between requests, never during one. A choice in Settings lasts until you change it or quit. If the chosen screen goes away, sharing stops until you choose again. GNOME uses its own screen chooser. |
+| **SEE-1** | Opensky shares one screen at a time. Without a choice, that’s the one you use when a request starts. During a request it can follow a window Opensky opens elsewhere or a Hyprland focus change you approve. A live conversation can also change screens between requests. A choice in Settings lasts until you change it or quit. If the chosen screen goes away, sharing stops until you choose again. GNOME uses its own screen chooser. |
 | **SEE-2** | Without a live conversation, a picture goes to the AI only when you ask for something and while that request runs. |
 | **SEE-3** | A live conversation keeps sharing while it listens, even when you’re quiet. Opensky says so before it starts, and Stop ends it. |
 | **SEE-4** | Pictures for the AI are never saved to disk by Opensky. |
@@ -659,7 +662,9 @@ A Mac presses a key by its place on the keyboard. Where a US keyboard has A, a F
 
 On X11, Opensky checks the window receiving your keys before each character and after the last one. If focus changes, the rest of the text stops. A following key such as Tab stays tied to the same window while Opensky waits for the text to appear. A character already on its way can still reach another window. Longer passages take more time.
 
-On Hyprland, the bar comes back after a capture without taking the keyboard, moving the mouse or fading in and out. Passing over it with the mouse doesn’t select it, so click it to type there. While a question is open it stays away, or it would cover the question, which has its own **Stop**. If Hyprland gives it the keyboard anyway, Opensky returns it to the same window, waits until the bar has let go and checks that window before continuing. That isn’t a takeover, but a click on the bar is. With no window on the workspace there’s nobody to give the keyboard to, so the bar hides for a moment and comes back without it. Opensky never gives it to a window on another workspace, because Hyprland would take you there. A failed handoff pauses the affected request. Before typing each character, Opensky checks that the same native Wayland window still has focus. XWayland can turn words into unrelated characters, so Opensky pauses before typing in those windows. Opened on an empty workspace, the bar takes the keyboard itself, because Hyprland can say it has it without giving it the keys. Only a focused XWayland window can use the approval keyboard shortcut on Hyprland.
+On Hyprland, the bar comes back after a capture without taking the keyboard, moving the mouse or fading in and out. Passing over it with the mouse doesn’t select it, so click it to type there. While a question is open it stays away, or it would cover the question, which has its own **Stop**. If Hyprland gives it the keyboard anyway, Opensky returns it to the same window, waits until the bar has let go and checks that window before continuing. That isn’t a takeover, but a click on the bar is. With no window on the workspace there’s nobody to give the keyboard to, so the bar hides for a moment and comes back without it. Opensky never gives it to a window on another workspace, because Hyprland would take you there. A failed handoff pauses the affected request. Before typing each character, Opensky checks the focused window. For XWayland it also checks the X client’s process and focused child window, then directs the character there with `xdotool`. Opened on an empty workspace, the bar takes the keyboard itself, because Hyprland can say it has it without giving it the keys. Only a focused XWayland window can use the approval keyboard shortcut on Hyprland.
+
+With each full view, Opensky reads Hyprland’s bindings and tells the model the shortcuts, filtered labels and which are available in the current mode. A bound shortcut requires a click or keyboard approval. For recognized workspace, window movement and focus operations the question names the proposed action. Opensky checks the binding, window identity and geometry, then asks Hyprland directly. Changing pixels in the app don’t matter because the app receives no keys. Other shortcuts keep their usual screen checks. After a desktop shortcut the model gets a fresh view before another action.
 
 **Before every click**, Opensky checks that you haven’t taken over, that the window is still the same and that the spot still looks the way it did. **After every click**, it looks again. If nothing changed near the click, it skips the remaining steps that depended on it. As the last step, a click also counts if only the rest of the screen changed, such as the page below the arrow of a calendar or one digit in the display of a calculator. That needs the mouse to have been there for the click, or the app to have taken the press. Typing can still follow a click into a box that was already selected, as long as the mouse was there for the click. On Linux, it also has to stay there until Opensky has looked at the result, the same window has to be in front, and you can’t have pressed a key meanwhile. Hyprland doesn’t tell whether you did, so there the whole window has to look as it did before the click.
 
@@ -1004,7 +1009,7 @@ Settings open inside the bar, one page at a time. If you move the bar to a short
 | **Open at login** | Whether it starts with your computer | Off |
 | **More → What you can say** | Nothing. It’s a list to try | |
 | **More → Instructions** | Up to 3,000 characters that go with every request | Empty |
-| **More → Screen to share until you quit** | Which display Opensky sees, marks and records on Mac, Windows or X11 with multiple displays | The screen I’m using |
+| **More → Screen to share until you quit** | Which display Opensky uses on Mac, Windows, X11 or Hyprland with multiple displays | The screen I’m using |
 | **More → One window only** | Limit typed requests to one window on Mac, Windows or X11. Open the bar with the shortcut from that window and type `use this window` | Off |
 | **More → Slower mouse** | Moves slowly, so you can follow along | Off |
 | **More → Share button names** | Helps your AI find things. Names can include private text. Not shown for Gemini Live from Google AI Studio, which [never gets them](#seeing-the-screen) | Off |
@@ -1220,7 +1225,7 @@ There are four different things here, and it helps to keep them apart.
 | Separate browser window | The site you opened | HTTPS requests and what you enter on that site. A later screen share can show this window. |
 | The private AI on this computer | Nobody | |
 | ChatGPT | OpenAI | Your words and pictures of your screen. Your voice only if local transcription is off and the model accepts audio |
-| An API key | That company, and for OpenRouter, Vercel and TrustedRouter also the company behind the model | Your words, the recent conversation and pictures of your screen |
+| An API key | That company, and for OpenRouter, OpenCode Go, Vercel and TrustedRouter also the company behind the model | Your words, the recent conversation and pictures of your screen |
 | A live conversation | That company, and for OpenRouter also Google | Your voice and your screen, until you stop |
 | Your own server | That server | Your words, the recent conversation and pictures of your screen |
 | Downloads and updates | Hugging Face, npm or GitHub | Your IP address |
@@ -1270,7 +1275,7 @@ The [Windows ARM check](.github/workflows/windows-arm.yml) builds a separate dev
 | Desktop | What works |
 | --- | --- |
 | X11 | Everything that Linux has |
-| Hyprland and Omarchy | Opensky starts its windows on X11, while native Wayland tools handle input and capture. They’re as big as the display’s own scale says, also if `GDK_SCALE` says something else, without a frame or blur from Hyprland. One display. No numbers, and people set their own shortcuts |
+| Hyprland and Omarchy | Opensky starts its windows on X11, while native Wayland tools handle input and capture. They’re as big as the display’s own scale says, also if `GDK_SCALE` says something else, without a frame or blur from Hyprland. It can match several displays and share one at a time. No numbers, and people set their own shortcuts |
 | GNOME with Wayland | Opensky starts its windows on X11 and uses the system portal for sharing. It reads the picture and the pointer’s place straight from PipeWire, which GNOME shares them with. The AppImage starts its replacement before exiting so the app can open after the first mount goes away. GNOME asks before sharing and shows an indicator. No numbers |
 | niri and Sway | An experiment with four commands: `scroll`, `screenshot`, `open` and `label` |
 | Others with Wayland, such as KDE Plasma and COSMIC | Not supported yet. A request that would pause there says so instead, because **Carry on** would only lead to the same pause again. If the login screen offers an X11 session, that works |
@@ -1332,7 +1337,7 @@ flowchart LR
 | Voice | [audio.js](app/audio.js), [speech.js](app/speech.js), [whisper.js](app/whisper.js), [local-services.js](app/local-services.js) |
 | Choosing an AI | [ai.js](app/ai.js), [providers.js](app/providers.js), [connections.js](app/connections.js), [connector.js](app/connector.js), [on-device.js](app/on-device.js), [download.js](app/download.js), [certificates.js](app/certificates.js), [proxy.js](app/proxy.js), [gateway-url.js](app/gateway-url.js) |
 | ChatGPT | [codex.js](app/codex.js) |
-| API keys and your own server | [chat-completions.js](app/chat-completions.js) and [chat-stream.js](app/chat-stream.js) are shared. Then [openai.js](app/openai.js), also for Google without live, [openrouter.js](app/openrouter.js), [vercel.js](app/vercel.js), also for your own server, [deepseek.js](app/deepseek.js), [trustedrouter.js](app/trustedrouter.js) |
+| API keys and your own server | [chat-completions.js](app/chat-completions.js) and [chat-stream.js](app/chat-stream.js) are shared. Then [openai.js](app/openai.js), also for Google without live, [openrouter.js](app/openrouter.js), [vercel.js](app/vercel.js), also for your own server, [deepseek.js](app/deepseek.js), [opencode-go.js](app/opencode-go.js), [trustedrouter.js](app/trustedrouter.js) |
 | Live conversations | [gemini.js](app/gemini.js), [gemini-wire.js](app/gemini-wire.js), [realtime.js](app/realtime.js), [minicpm.js](app/minicpm.js) |
 | Private AI, Ollama and Studio | [local-vision.js](app/local-vision.js) |
 | Windows | [bar.js](app/bar.js), [settings.js](app/settings.js), [setup-window.js](app/setup-window.js), [setup.js](app/setup.js), [coach.js](app/coach.js), [helper.js](app/helper.js), [menu.js](app/menu.js), [overlay.js](app/overlay.js), [label.js](app/label.js) |
@@ -1380,7 +1385,7 @@ Things we know about. [The roadmap](ROADMAP.md) says what comes next, and [the o
 | The tile you drag into System Settings stays at the bottom of the screen. It should follow the window | [Permissions](#permissions) |
 | The cursor and highlight ring from the design aren’t built. The pointer mark does both jobs | [Pointing things out](#pointing-things-out) |
 | Numbers, and finding a button by its name, don’t work on Wayland | [Numbers](#numbers) |
-| Opensky sees just one display at a time, and needs a new picture for a window on another one. GNOME shares the display picked in its dialog. Hyprland needs a single one | [Seeing the screen](#seeing-the-screen) |
+| Opensky sees just one display at a time, and needs a new picture for a window on another one. GNOME shares the display picked in its dialog. Hyprland requires an unambiguous match between the XWayland and compositor layouts | [Seeing the screen](#seeing-the-screen) |
 
 ## Your first day
 

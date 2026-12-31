@@ -6,6 +6,7 @@ const {
   modelSteps,
   InvalidPlan,
   InvalidCloseup,
+  usesReference,
 } = require("./commands");
 
 const zoomInstructions =
@@ -30,6 +31,16 @@ const desktopTool = (client, closeups = true) =>
     client,
     closeups && typeof client.zoom === "function" ? zoomInstructions : "",
   );
+const detailActions = [
+  "wait",
+  "move",
+  "click",
+  "double_click",
+  "right_click",
+  "label",
+  "box",
+  "line",
+];
 
 function validRegion(region) {
   const { x, y, w, h } = region ?? {};
@@ -92,12 +103,7 @@ function translate(step, crop, bounds) {
   if (step.action === "wait") return step;
   const { x, y, w, h } = crop;
   const mark = ["box", "line"].includes(step.action);
-  if (
-    !mark &&
-    !["move", "click", "double_click", "right_click", "label"].includes(
-      step.action,
-    )
-  )
+  if (!detailActions.includes(step.action))
     throw new InvalidCloseup(wrongCloseup.step);
   if (![step.x, step.y].every(Number.isFinite)) throw Error("Invalid position");
   const point = {
@@ -237,6 +243,10 @@ class View {
   resolve(batch) {
     if (Array.isArray(batch) && batch.some((s) => s?.action === "zoom")) {
       const step = batch[0];
+      if (this.#client.constructor.strictCloseups) {
+        if (batch.some(usesReference)) throw Error("Invalid region");
+        if (batch.length !== 1) throw new InvalidCloseup(wrongCloseup.shape);
+      }
       if (this.region) throw new InvalidCloseup(wrongCloseup.nested);
       if (!this.canZoom) throw new InvalidCloseup(wrongCloseup.used);
       // It only reads the screen, so the first of several can go ahead.
@@ -271,6 +281,7 @@ class View {
   // Nothing ran, so instead of ending there, the request goes on with the whole
   // screen and without close-ups.
   leave(error) {
+    if (this.#client.constructor.strictCloseups) return false;
     const closeup =
       error instanceof InvalidCloseup ||
       (this.region && error instanceof InvalidPlan);
@@ -298,4 +309,12 @@ class View {
   }
 }
 
-module.exports = { View, around, desktopTool, validRegion, zoomInstructions };
+module.exports = {
+  View,
+  detailActions,
+  detailPrompt,
+  around,
+  desktopTool,
+  validRegion,
+  zoomInstructions,
+};

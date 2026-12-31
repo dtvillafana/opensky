@@ -45,7 +45,7 @@
 
 **Voice is included.** Setup asks for your microphone and tries it with you. By default, speech becomes text on your computer. With a live conversation, your voice goes to the AI you chose. **Settings → Voice** shows who hears you, so check it before you speak. If you said no to the microphone, open **Settings → Access → Microphone**.
 
-**Using Omarchy?** Follow the [Hyprland guide](docs/linux.md) to float the bar and bind shortcuts to show and stop it. Use one active display on Hyprland. X11 uses `xdotool`.
+**Using Omarchy?** Follow the [Hyprland guide](docs/linux.md) to float the bar and bind shortcuts to show and stop it. This fork’s desktop app supports multiple displays when the Hyprland and XWayland layouts match. X11 and XWayland typing use `xdotool`.
 
 **Using GNOME on Wayland?** [Set up the desktop portal](docs/linux.md#gnome-on-wayland). Approve GNOME’s permission dialog when it opens.
 
@@ -71,7 +71,7 @@ Open Opensky and follow setup. It tries your microphone, helps you choose an AI,
 | --- | --- |
 | **Use ChatGPT** | Sign in with the account you have. Requests count toward your plan. Best for most people. |
 | **Keep it on this Mac** or **this PC** | Private and free after one 1.9 GB download. Nothing you say or show leaves your computer. On Mac and Windows. |
-| **Use an API key** | Paste a key from OpenAI, Google, OpenRouter, Vercel, DeepSeek or TrustedRouter. Opensky recognizes whose it is. You pay that company. |
+| **Use an API key** | Paste a key from OpenAI, Google, OpenRouter, Vercel, DeepSeek, OpenCode Go or TrustedRouter. Opensky recognizes whose it is. You pay that company. |
 | **Connect your own server** | Enter the address of Ollama, MonstarX Studio, LM Studio, vLLM, Azure OpenAI or anything else that speaks the OpenAI API. |
 
 [More about each one](#choose-a-connection) · [Costs](#what-does-it-cost) · [Screenshots](#inside-opensky) · [What each company receives](SECURITY.md#what-leaves-your-computer)
@@ -250,6 +250,7 @@ Choose an AI in setup, or change it later under **Settings → Your AI**. The on
 | API key · OpenRouter | Sends text and a screenshot on demand. Starts with `openai/gpt-6.1-terra`. **Live conversation** uses `google/gemini-3.8-live`. | [OpenRouter key](https://openrouter.ai/settings/keys) |
 | API key · Vercel AI Gateway | Sends text and a screenshot on demand. Starts with `openai/gpt-6.1-terra`. | [AI Gateway key](https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys) |
 | API key · DeepSeek | Sends text and a screenshot on demand. Starts with `deepseek-flash`, with thinking off. | [DeepSeek API key](https://platform.deepseek.com/api_keys) |
+| API key · OpenCode Go | Uses your Go subscription for coding tasks. Starts with `kimi-k3.2-flash`. OpenCode and the model provider receive text and screenshots on demand. | [OpenCode Console](https://opencode.ai/console) |
 | API key · TrustedRouter | Sends text and a screenshot on demand. Starts with `anthropic/claude-haiku-5.5`. | [TrustedRouter key](https://trustedrouter.com/console/api-keys) |
 | Connect your own server | Sends text and screenshots to your address, and nowhere else. | An address, a model that can see pictures and use tools, and a key if your server needs one. [Ollama and MonstarX Studio](docs/local.md) work this way. |
 
@@ -262,6 +263,7 @@ Choose an AI in setup, or change it later under **Settings → Your AI**. The on
 - **Your own server.** For a server on this computer, use an address like `http://127.0.0.1:8080/v1`. On a trusted network, HTTP also works with a private IP such as `http://192.168.1.20:8080/v1` or a device name such as `http://studio.local:1234/v1`. HTTP is unencrypted. Use HTTPS for public addresses and other hostnames such as `gateway.example.com`, even if they resolve to a private IP. For a server on this computer, a private IP or a `.local` address, **Connect** just lists the models. Choose one and press **Continue** to test it with a tiny picture. For other addresses, Opensky tests up to four models while building the list. If yours isn’t listed, type its name. [What the server receives and how to set an environment key](SECURITY.md#custom-gateways).
   For Azure OpenAI, enter `https://<resource>.openai.azure.com` and type your deployment name as the model.
 - **API keys.** Paste your key in setup, or set `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `TRUSTEDROUTER_API_KEY`, `AI_GATEWAY_API_KEY`, `DEEPSEEK_API_KEY` or `OPENAI_API_KEY` before you open Opensky. If you do both, Opensky uses the key you paste. One OpenRouter key works for both ways of using it.
+- **OpenCode Go.** Choose **Use an API key** and paste an `oc_sk_` key from a workspace where your [Go subscription](https://opencode.ai/docs/console/go/) covers that key. You can also set `OPENCODE_GO_API_KEY` and choose **OpenCode Go** in **Switch AI**. **More models** lists Go Chat Completions models that accept screenshots and tools. Workspace privacy rules and usage limits apply. If you enabled **Use balance** in Console, usage beyond your plan can cost extra.
 - **Ollama, MonstarX Studio and MiniCPM from 0.8.0.** If you connected one of these before, it keeps working. New connections to Ollama and Studio go through **Connect your own server**. MiniCPM Live can’t be chosen in the new setup.
 
 </details>
@@ -319,7 +321,7 @@ Yes. Choose **Keep it on this Mac** or **this PC** in setup. After one 1.9 GB do
 
 Open **Settings → Voice** before you speak. It shows where your voice goes with the AI you’re using.
 
-- **Your computer.** This is the default on Mac and Windows, and the only way with your own server, DeepSeek, Vercel or TrustedRouter. Your AI gets the text.
+- **Your computer.** This is the default on Mac and Windows, and the only way with your own server, DeepSeek, OpenCode Go, Vercel or TrustedRouter. Your AI gets the text.
 - **A live conversation.** Your voice goes to that AI while you talk.
 - **ChatGPT.** If **Turn speech into text on this computer** is off, ChatGPT gets a voice clip of each request, provided the model understands speech. If it doesn’t, **Settings → Voice** says so and names a model that does. If it was off in an earlier version, it stays off after an update. On Linux it started off up to 0.9.20. Turn it on to keep the sound on your computer.
 - **OpenRouter on Linux, if you connected it in 0.9.20 or earlier.** If the model you picked understands speech, OpenRouter and that model’s provider get a voice clip of each request. Choose the model again to send them the text instead.

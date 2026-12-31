@@ -2,6 +2,7 @@ const { serviceName } = require("./ai");
 const { untrusted } = require("./certificates");
 const { googleLocationError, openaiLocationError } = require("./trouble");
 const { wholeMessage, failureStatus, refusal } = require("./chat-stream");
+const { OpenCodeGo } = require("./opencode-go");
 const {
   normalizeBaseUrl,
   chatCompletionsPath,
@@ -20,6 +21,7 @@ const checks = {
   openrouter: () => ["https://openrouter.ai/api/v1/key"],
   vercel: () => ["https://ai-gateway.vercel.sh/v1/credits"],
   deepseek: () => ["https://api.deepseek.com/models"],
+  "opencode-go": () => [OpenCodeGo.usage],
 };
 checks.api = checks.openai;
 checks.google = checks.gemini;
@@ -62,6 +64,7 @@ async function checkKey(id, model, key, request = fetch) {
   const response = await request(url, {
     ...init,
     headers: {
+      ...(id === "opencode-go" ? OpenCodeGo.headers : {}),
       ...(header ? { [header]: key } : { Authorization: "Bearer " + key }),
       ...(init.body ? { "Content-Type": "application/json" } : {}),
     },
@@ -87,6 +90,10 @@ async function checkKey(id, model, key, request = fetch) {
     ? googleLocationError(reason)
     : openaiLocationError(openai && code);
   if (location) throw new Refused(location);
+  if (id === "opencode-go" && status === 403)
+    throw new Refused(
+      "Use a key covered by an active OpenCode Go subscription.",
+    );
   const noModel = status === 404 || (openai && code === "model_not_found");
   if (
     status === 401 ||

@@ -228,8 +228,17 @@ class ChatCompletions {
             ...(this.key ? { Authorization: "Bearer " + this.key } : {}),
             "Content-Type": "application/json",
             ...this.constructor.headers,
+            ...this.headers,
           },
-          body: JSON.stringify(this.payload(messages, dialogue, view.canZoom)),
+          body: JSON.stringify(
+            this.payload(
+              messages,
+              dialogue,
+              view.canZoom,
+              view.region,
+              i === correctionRound,
+            ),
+          ),
         }).catch((e) => {
           throw Error(this.failure(e));
         });
@@ -276,7 +285,10 @@ class ChatCompletions {
             // Discard even a string that looks like steps. Only a fresh
             // tool call can supply actions, within the same round limit.
             correctionRound = i + 1;
-            const size = box ? "one step" : `1 to ${maxSteps} steps`;
+            const size =
+              box || this.constructor.strictCloseups
+                ? "one step"
+                : `1 to ${maxSteps} steps`;
             const reason = error.hint
               ? ` ${error.message.replace(/\.$/, "")}. ${error.hint}`
               : "";

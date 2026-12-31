@@ -29,6 +29,7 @@ const names = {
   api: "OpenAI",
   vercel: "Vercel AI Gateway",
   deepseek: "DeepSeek",
+  "opencode-go": "OpenCode Go",
   custom: "OpenAI-compatible API",
   openrouter: "OpenRouter",
   trustedrouter: "TrustedRouter",
@@ -42,6 +43,7 @@ const slots = {
   api: "secret",
   vercel: "gatewaySecret",
   deepseek: "deepseekSecret",
+  "opencode-go": "openCodeGoSecret",
   custom: "customSecret",
   openrouter: "routerSecret",
   trustedrouter: "trustedRouterSecret",
@@ -54,6 +56,7 @@ const variables = {
   api: "OPENAI_API_KEY",
   vercel: "AI_GATEWAY_API_KEY",
   deepseek: "DEEPSEEK_API_KEY",
+  "opencode-go": "OPENCODE_GO_API_KEY",
   custom: "OPENSKY_CUSTOM_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
   trustedrouter: "TRUSTEDROUTER_API_KEY",
@@ -88,6 +91,7 @@ const defaults = {
   api: "gpt-realtime-2.1",
   vercel: "openai/gpt-6.1-terra",
   deepseek: "deepseek-flash",
+  "opencode-go": "kimi-k3.2-flash",
   custom: "",
   openrouter: "openai/gpt-6.1-terra",
   trustedrouter: "anthropic/claude-haiku-5.5",
@@ -109,6 +113,7 @@ function availableKey(config, env = process.env) {
     "vercel",
     "deepseek",
     "trustedrouter",
+    "opencode-go",
   ].find((id) => env[variables[id]] || config[slots[id]]);
 }
 function modelSettings(config, env = process.env) {
@@ -239,6 +244,11 @@ function saveConfig(config, prefs, storage, env = process.env) {
     if (key) {
       // Someone who enters a key wants that one, whatever is set already.
       const replaces = activeVariable(id, next, env);
+      if (
+        id !== "custom" &&
+        (id === "opencode-go") !== key.startsWith("oc_sk_")
+      )
+        throw Error("Use an OpenCode Console key only with OpenCode Go.");
       if (
         id !== "trustedrouter" &&
         id !== "custom" &&

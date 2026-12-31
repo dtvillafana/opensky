@@ -19,6 +19,7 @@ test("provider settings survive isolation without exposing values to the UI", ()
     OPENROUTER_API_KEY: "synthetic-openrouter",
     TRUSTEDROUTER_API_KEY: "synthetic-trustedrouter",
     DEEPSEEK_API_KEY: "synthetic-deepseek",
+    OPENCODE_GO_API_KEY: "synthetic-opencode-go",
     OPENSKY_CUSTOM_API_KEY: "synthetic-custom",
     OPENSKY_CUSTOM_BASE_URL: "https://gateway.example.com/team/v1/",
     OPENSKY_MODEL: "custom-model",
@@ -37,6 +38,7 @@ test("provider settings survive isolation without exposing values to the UI", ()
     "routerlive",
     "gemini",
     "deepseek",
+    "opencode-go",
     "custom",
   ]) {
     const key = readKey(id, config, null, settings);

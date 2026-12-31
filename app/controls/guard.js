@@ -160,6 +160,35 @@ const contains = (box, { x, y }) =>
   x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h;
 const within = (box) =>
   box.x >= 0 && box.y >= 0 && box.x + box.w <= 1000 && box.y + box.h <= 1000;
+// The cursor locates the input, wherever the program draws it. Keep the
+// adjacent rows in the check, clipped to this pane for split terminals.
+function promptAreas({ frame, prompt }) {
+  const line = frame.h / prompt.rows;
+  const pane = {
+    x: frame.x + (frame.w * prompt.left) / prompt.width,
+    y: frame.y + prompt.top * line,
+    w: (frame.w * prompt.columns) / prompt.width,
+    h: prompt.height * line,
+  };
+  const editor = overlap(pane, {
+    ...pane,
+    y: frame.y + (prompt.y - 1) * line,
+    h: 3 * line,
+  });
+  return editor && { pane, editor };
+}
+function samePrompt(from, to, typing = false) {
+  return (
+    !!from?.prompt &&
+    !!to?.prompt &&
+    from.source === to.source &&
+    still(from.frame, to.frame) &&
+    from.prompt.id === to.prompt.id &&
+    (typing ||
+      (from.prompt.x === to.prompt.x &&
+        from.prompt.activity === to.prompt.activity))
+  );
+}
 const mostly = (area, whole) =>
   !!area && 2 * area.w * area.h > whole.w * whole.h;
 // Where the keys go in a window, or null if only the window tells. A page is
@@ -305,6 +334,7 @@ class Guard {
     // Words typed for one request must never appear in a question about another.
     this.typed = null;
     this.typedBefore = false;
+    this.draft = null;
     this.backgroundWindow = this.backgroundAnchor = null;
     this.concurrent = false;
   }
@@ -356,7 +386,7 @@ class Guard {
     this.hovered = this.aimed = this.placed = null;
     this.backgroundWindow = this.backgroundAnchor = null;
     this.sights.clear();
-    this.typed = this.looked = null;
+    this.typed = this.looked = this.draft = null;
   }
   // How often the person has clicked and pressed a key, when that was counted
   // and where a shared pointer was. Null if nobody counts.
@@ -499,6 +529,7 @@ class Guard {
     return {
       window,
       source,
+      ...(at.prompt && { prompt: at.prompt }),
       ...hands,
       frame: place(at.frame, screen),
       field: field && { id: field.id, ...place(field, screen) },
@@ -599,6 +630,7 @@ class Guard {
     this.capture = null;
     if (!frame) {
       this.observation = null;
+      this.draft = null;
       this.access.close();
       return "";
     }
@@ -749,9 +781,12 @@ class Guard {
   async before(
     step,
     check,
-    { requireReview = false, background = false, putBack } = {},
+    { requireReview = false, background = false, putBack, hyprTarget } = {},
   ) {
     const { signal, observation, capture } = this;
+    const submit =
+      step.action === "press" && step.text === "enter" && this.draft;
+    this.draft = null;
     this.cached = null;
     // What an earlier step knew about the person's clicks is out of date.
     this.aimed = null;
@@ -859,6 +894,30 @@ class Guard {
     const near = (other) => item && Math.abs(other.y - item.y) < 300;
     const around = items.filter(near).map(({ name }) => name);
     const kind = review ? cost(step, { item, around, app }) : null;
+    // Restrict motion detection to plain, single-line messages and the
+    // immediately following Enter. Commands and embedded keys stay strict.
+    const compose =
+      step.action === "type" &&
+      (!kind || kind === "send") &&
+      seen?.prompt &&
+      step.text.length + seen.prompt.x < seen.prompt.columns &&
+      !/[\p{Cc}\p{Cf}@]|^\s*[!/:]/u.test(step.text);
+    const prompt =
+      (compose || submit) &&
+      hyprTarget &&
+      seen?.source === hyprTarget &&
+      seen.prompt &&
+      seen.frame &&
+      within(seen.frame) &&
+      promptAreas(seen);
+    const editor = prompt?.editor;
+    if (
+      submit &&
+      (!editor ||
+        !samePrompt(submit.at, seen) ||
+        !this.patchMatches(submit.frame, frame, step, editor))
+    )
+      stale();
     // Clicking Allow, or pressing its shortcut, is the person's doing too, but
     // it changes nothing else. A long text takes a few presses.
     let allowed;
@@ -906,11 +965,13 @@ class Guard {
     // This also protects unlabelled controls and apps with no accessibility API.
     // The bar and the question can still be in the first picture after it closed,
     // so look again for a moment. A change that stays still stops the step.
-    let quiet,
+    let lastOutput,
+      changes = 0,
+      quiet,
       late = 0,
       waited = false,
       home = click && !this.hoverFrame(step) && observation?.hands?.mouse;
-    for (let looks = allowed ? 4 : 1; ;) {
+    for (let looks = editor ? 6 : allowed ? 4 : 1; ;) {
       const now = await this.read();
       signal.throwIfAborted();
       let area = null;
@@ -931,6 +992,10 @@ class Guard {
         const touched = did("clicks") || did("strokes");
         area = keyArea(seen, at, touched);
         if (area === false) stale();
+        if (editor) {
+          if (!area || !samePrompt(seen, at)) stale();
+          if (!this.patchMatches(frame, now, step, editor)) stale();
+        }
         // They can go on to another box that looks the same. If the app doesn't
         // name it, X11 can still tell that they pressed something after Opensky.
         const { placed } = this;
@@ -962,6 +1027,19 @@ class Guard {
         this.patchMatches(frame, now, step, area) ||
         (await this.lively(before, step, now, area));
       if (same) break;
+      if (editor) {
+        // Start measuring after review. One new screen, an approval panel
+        // disappearing or another pane scrolling isn't sustained output.
+        if (!lastOutput) lastOutput = now;
+        else if (!this.patchMatches(lastOutput, now, step, prompt.pane)) {
+          lastOutput = now;
+          // A notification appearing and disappearing accounts for two.
+          if (++changes >= 3) {
+            if (compose) this.aimed = { ...this.aimed, editor };
+            break;
+          }
+        }
+      }
       if (same === null) looks = 1;
       // A shared pointer can be in that picture, right beside the button, with
       // something lit up under it. Then the person took it to Allow.
@@ -983,6 +1061,18 @@ class Guard {
       await this.delay(100);
       signal.throwIfAborted();
       await check();
+    }
+    if (this.aimed?.editor || submit) {
+      before.checkPrompt = async (sent) => {
+        const current = await this.focused();
+        signal.throwIfAborted();
+        if (
+          !samePrompt(seen, current, sent > 0) ||
+          current.prompt.x < seen.prompt.x ||
+          current.prompt.x > seen.prompt.x + sent
+        )
+          stale();
+      };
     }
     if (recheck) {
       await recheck();
@@ -1509,7 +1599,8 @@ class Guard {
     const button = { ...step, longest: this.longest() };
     const scrolling =
       step.action === "scroll" && this.scrollChanged && hand?.scroll;
-    let field = step.action === "type" && this.aimed?.field;
+    const editor = step.action === "type" && this.aimed?.editor;
+    let field = step.action === "type" && (editor || this.aimed?.field);
     if (field) {
       const frame = this.aimed.frame || everything;
       field = overlap(field, frame);
@@ -1671,6 +1762,12 @@ class Guard {
     }
     signal.throwIfAborted();
     if (opening && hand?.atApp?.() === false) same = true;
+    if (editor) {
+      if (!samePrompt(this.aimed, at, true)) stale();
+      // Output alone cannot confirm typing or authorize the following Enter.
+      if (at.prompt.x !== this.aimed.prompt.x + [...step.text].length)
+        same = true;
+    }
     const captured = performance.now();
     const expected = expectedState(step, target?.control);
     let unconfirmed = false;
@@ -1794,6 +1891,7 @@ class Guard {
     signal.throwIfAborted();
     this.unseen = (same && !sent) || unconfirmed;
     this.unverified = this.unseen || lost;
+    if (editor && !this.unverified && !this.strayed) this.draft = { frame, at };
     // Reaching a point lets typing follow. By itself it doesn't confirm
     // a final click when even the rest of the screen stayed the same.
     this.unverifiedClick =
@@ -1802,7 +1900,10 @@ class Guard {
     // Unless what they did can be the reason for it.
     const now = this.hands();
     this.awaited =
-      (this.unseen || this.unverifiedClick) && !disturbed && !this.strayed
+      (this.unseen || this.unverifiedClick) &&
+      !disturbed &&
+      !this.strayed &&
+      !editor
         ? (later) => {
             if (opening && hand?.atApp?.() === false) return null;
             // Their own click or key since then can be the reason, even

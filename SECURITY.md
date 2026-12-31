@@ -169,6 +169,14 @@ Before it types on X11 or Hyprland, Opensky asks IBus or Fcitx on this computer 
 
 On X11, Opensky checks keyboard focus before each character and after the last. A key already sent can still reach a newly focused window. The local AT-SPI check counts each control once and ignores inactive, stale or minimized controls. Conflicting focus reports or an incomplete search cause Opensky to compare the whole window or screen. No field contents are read.
 
+**Changing output in tmux on Hyprland.** For supported native terminal windows, Opensky can run `tmux -N list-clients` locally and check Linux process, executable and pseudo-terminal metadata in `/proc`. It uses process and pane identifiers, layout, mode, cursor position and the last client activity time. It doesn’t request pane text, scrollback, command lines or session names. These checks stay local. The usual screen sharing rules still apply.
+
+For a short plain message, Opensky looks for three changes across fresh pictures of the active pane while the cursor row and neighboring rows stay still. This requires a visible cursor on the terminal’s alternate screen. Opensky checks the window, pane and foreground job through typing, including when a shell launched the job. To use this comparison for the next Enter, it keeps the post-typing picture and target in memory for that request and checks that the draft still looks the same.
+
+Before sending Enter for that draft, Opensky reads `hyprctl -j binds` locally. A matching or ambiguous binding stops the key. No binding data goes to the model.
+
+The cursor is an estimate of where input goes. Other full-screen programs can meet these conditions too. Opensky can’t tell whether the program expects a message, identify a conversation inside it, detect every edit or prevent a key already sent from reaching a new target. Keep the intended prompt focused. If you see a partial draft after a pause, check it before continuing.
+
 Text and most shortcuts are also compared with the picture the decision was based on:
 
 - **The app says which control has the keyboard.** It must be the same control in the same place, and its part of the screen must look the same. If the app names only the window at first, Opensky asks twice more within a quarter of a second, and still counts anything you did meanwhile. Changes elsewhere, such as a video, a clock or a list of suggestions, don’t pause the step.

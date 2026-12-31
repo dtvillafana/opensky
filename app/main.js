@@ -648,7 +648,8 @@ const guard = new Guard({
     return Math.max(width, height);
   },
   windowFrame,
-  windowAt: () => driver.windowAt?.(guard.signal).catch(() => null),
+  windowAt: () =>
+    driver.windowAt?.(guard.signal, { keyboard: true }).catch(() => null),
   // Without any window in view, keys can't reach one on another screen.
   anyFrame: () => {
     const frame = topFrame();
@@ -3070,6 +3071,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       if (!atApp()) throw Error("Paused · The target changed. Ask again.");
       atApp = null;
     }
+    let sent = 0;
     const checkKeys = async () => {
       const changed = "Paused · The target changed. Ask again.";
       if (
@@ -3092,6 +3094,10 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       )
         throw Error(changed);
       await stays?.();
+      if (before.checkPrompt) {
+        await before.checkPrompt(sent);
+        await check();
+      }
       checkCapture?.();
     };
     // Where the shared pointer was in the picture that the AI saw. It goes there
@@ -3113,6 +3119,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
           requireReview: !!resolveStep,
           background,
           putBack,
+          hyprTarget: driver.hypr ? target : undefined,
         });
     if (token !== epoch) throw Error("Cancelled");
     if (windowOnly.active && a === "click" && !before.pressed)
@@ -3392,6 +3399,8 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       watchPointer(last);
     }
     if (a === "press") {
+      if (before.checkPrompt && driver.hypr)
+        await driver.checkUnbound(s.text, signal, target);
       await checkKeys();
       // Otherwise our global stop shortcut intercepts Escape before it
       // reaches the active app (e.g. leaving a text box in Excalidraw).
@@ -3458,6 +3467,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
             target,
             driver.x11 ? checkKeys : check,
           );
+          sent++;
           if (!localOnly && token === epoch)
             live?.typingPause?.(performance.now() - start + gap);
           await delay(gap);

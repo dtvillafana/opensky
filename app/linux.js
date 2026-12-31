@@ -9,6 +9,7 @@ const { waylandCommands, scrollSteps } = require("./wayland");
 const { keyTaker } = require("./x11-focus");
 const { spareKeys } = require("./x11-keys");
 const { x11Bare } = require("./x11-pointer");
+const { terminalPrompt } = require("./terminal-prompt");
 
 function run(file, args, stdin, signal) {
   signal?.throwIfAborted();
@@ -314,7 +315,17 @@ function linux(env = process.env, exec = run, keys = spareKeys({ env })) {
     const { pid, address, xwayland } = window ?? {};
     const [x, y, width, height] = [window?.at, window?.size].flat();
     return Number.isSafeInteger(pid) && pid > 0 && known(address)
-      ? { pid, address, xwayland, frame: { x, y, width, height } }
+      ? {
+          pid,
+          address,
+          xwayland,
+          frame: { x, y, width, height },
+          terminal:
+            xwayland === false &&
+            /^(?:com\.mitchellh\.ghostty|ghostty|kitty|alacritty|foot|org\.wezfurlong\.wezterm)$/i.test(
+              window.class,
+            ),
+        }
       : null;
   }
   // The window that had the keyboard before Opensky's. One on another workspace
@@ -378,16 +389,24 @@ function linux(env = process.env, exec = run, keys = spareKeys({ env })) {
   }
   // Which window has the keyboard and where. Hyprland measures it on its own
   // display, and Electron can count in other units there.
-  async function hyprWindowAt(signal) {
+  async function hyprWindowAt(signal, { keyboard = false } = {}) {
     const [window, bounds] = await Promise.all([
       hyprWindow(signal),
       hyprMonitor(signal),
     ]);
     const source = target(window);
     const { x, y, width, height } = window?.frame ?? {};
-    return source && [x, y].every(Number.isInteger) && width > 0 && height > 0
-      ? { source, frame: window.frame, bounds }
-      : null;
+    if (
+      !source ||
+      ![x, y].every(Number.isInteger) ||
+      !(width > 0 && height > 0)
+    )
+      return null;
+    const prompt =
+      keyboard &&
+      window.terminal &&
+      (await terminalPrompt(window.pid, exec, signal));
+    return { source, frame: window.frame, bounds, ...(prompt && { prompt }) };
   }
   async function x11Focus(signal) {
     // Ask X for the actual input focus. A window manager's active window
@@ -454,7 +473,45 @@ function linux(env = process.env, exec = run, keys = spareKeys({ env })) {
       : env.WAYLAND_DISPLAY
         ? undefined
         : x11Focus,
-    ...(hypr && { windowAt: hyprWindowAt }),
+    ...(hypr && {
+      windowAt: hyprWindowAt,
+      // A compositor binding can do something unrelated to the focused app.
+      // Reject ambiguous matches, including bindings in other submaps.
+      async checkUnbound(value, signal, expected) {
+        const changed = "Paused · The target changed. Ask again.";
+        const window = await hyprWindow(signal);
+        if (
+          !expected ||
+          target(window) !== expected ||
+          window.xwayland !== false
+        )
+          throw Error(changed);
+        const { mods, key } = chord(value);
+        const bits = { super: 64, ctrl: 4, alt: 8, shift: 1 };
+        const mask = mods.reduce((n, mod) => n | bits[mod], 0);
+        const data = await exec("hyprctl", ["-j", "binds"], undefined, signal);
+        signal.throwIfAborted();
+        let rows;
+        try {
+          rows = JSON.parse(data);
+        } catch {
+          throw Error(changed);
+        }
+        if (
+          !Array.isArray(rows) ||
+          rows.some(
+            (row) =>
+              !Number.isInteger(row?.modmask) ||
+              (row.modmask === mask &&
+                (row.catch_all ||
+                  row.keycode ||
+                  typeof row.key !== "string" ||
+                  normalizeShortcut(row.key) === normalizeShortcut(key))),
+          )
+        )
+          throw Error(changed);
+      },
+    }),
     ...(x11 && {
       windowAt,
       bare: x11Bare({ env }),

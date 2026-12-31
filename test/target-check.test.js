@@ -902,6 +902,53 @@ test("when an app doesn't answer on Linux, its window still has to look the same
   }
 });
 
+test("terminal motion must recur outside the cursor rows in the active pane", async () => {
+  for (const mode of [
+    "stream",
+    "static",
+    "one change",
+    "flash",
+    "different pane",
+    "edit",
+    "moved cursor",
+  ]) {
+    const desk = desktop({ focus: null });
+    desk.clicks = desk.strokes = null;
+    const source = "42:0xabcd";
+    const prompt = {
+      id: "job:1",
+      x: 2,
+      y: 3,
+      top: 0,
+      left: 0,
+      rows: 45,
+      width: 144,
+      height: mode === "different pane" ? 12 : 45,
+      columns: 144,
+      activity: 1,
+    };
+    desk.window = { source, frame: bounds, prompt };
+    await desk.look();
+    desk.onRead = (n) => {
+      if (mode === "static") return;
+      if (mode === "flash") return desk.draw("video", n === 2 ? 150 : 10);
+      desk.draw("video", mode === "one change" ? 10 : n * 30);
+      if (n === 2 && mode === "edit") desk.draw("words", 20);
+      if (n === 2 && mode === "moved cursor")
+        desk.window = { ...desk.window, prompt: { ...prompt, x: 8 } };
+    };
+    const result = desk.guard.before(type, fine, { hyprTarget: source });
+    if (mode === "static") {
+      assert.equal((await result).checkPrompt, undefined);
+      assert.equal(desk.reads, 1);
+    } else if (mode === "stream") {
+      const before = await result;
+      assert.ok(desk.reads >= 3);
+      assert.ok(before.checkPrompt);
+    } else await assert.rejects(result, changed, mode);
+  }
+});
+
 test("a control that is nearly the whole window counts as the window", async () => {
   const page = { id: "page", ...box(0, 100, 1200, 790) };
   const focus = { window: "browser", frame: places.browser, field: page };

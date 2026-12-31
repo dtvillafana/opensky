@@ -5,10 +5,131 @@ const os = require("node:os");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { linux, chord } = require("../app/linux");
+const { terminalPrompt } = require("../app/terminal-prompt");
+
+test("a full-screen tmux client identifies its foreground job regardless of program or prompt position", async () => {
+  const row =
+    "30 50 40 $0 @0 %0 212 52 106 51 5 45 123 106 0 212 51 attached,focused,UTF-8 root 0 0 0 0 0 1 1 1 bottom";
+  const processes = {
+    20: ["agent-deck", 15, 0, 20],
+    30: ["tmux", 20, 6, 30],
+    50: ["unfamiliar-tui", 40, 4, 50],
+  };
+  const terminals = { 10: [0], 20: [6] };
+  const files = {
+    readdir: async (path) => terminals[path.split("/")[2]].map(String),
+    readlink: async (path) => "/bin/" + processes[path.split("/")[2]][0],
+    async readFile(path) {
+      const [, , pid, name, index] = path.split("/");
+      if (name === "fdinfo") return `tty-index:\t${index}\n`;
+      const [exe, parent, tty, group] = processes[pid];
+      return `${pid} (${exe}) S ${parent} ${pid} ${pid === "51" ? "50" : pid} ${34816 + tty} ${group} ${"0 ".repeat(13)}100`;
+    },
+  };
+  const read = (line = row, pid = 10) =>
+    terminalPrompt(
+      pid,
+      async (file, args) => {
+        assert.equal(file, "tmux");
+        assert.deepEqual(args.slice(0, 2), ["-N", "list-clients"]);
+        assert.doesNotMatch(args.join(" "), /title|command|path|capture|send/);
+        return Buffer.from(line);
+      },
+      undefined,
+      files,
+    );
+  const prompt = await read();
+  assert.equal(prompt.x, 5);
+  assert.equal(prompt.y, 45);
+  assert.equal(prompt.rows, 52);
+  assert.equal(prompt.left, 106);
+  assert.notEqual((await read(row.replace("%0", "%1"))).id, prompt.id);
+  for (const line of [
+    "",
+    `${row}\n${row}`,
+    row.replace("focused", "suspended"),
+    row.replace("root", "prefix"),
+    row.replace("root 0 0 0", "root 0 0 1"),
+    row.replace("1 1 1 bottom", "1 1 0 bottom"),
+    row.replace("5 45", "5 51"),
+    row.replace("1 1 1 bottom", "0 1 1 bottom"),
+    row.replace("106 0 212", "107 0 212"),
+    row.replace("50 40", "50 41"),
+    row.replace("50 40", "../ 40"),
+  ])
+    assert.equal(await read(line), null, line);
+  assert.equal(await read(row, 11), null);
+  assert.ok(await read(row, 20));
+  terminals[10].push(1);
+  assert.equal(await read(), null);
+  terminals[10].pop();
+  processes[50][3] = 51;
+  assert.equal(await read(), null);
+  processes[50][0] = "zsh";
+  processes[51] = ["other-agent", 50, 4, 51];
+  const child = await read(row.replace("5 45", "0 12"));
+  assert.equal(child.x, 0);
+  assert.equal(child.y, 12);
+  assert.notEqual(child.id, prompt.id);
+  processes[51][0] = "different-program";
+  assert.notEqual((await read(row.replace("5 45", "0 12"))).id, child.id);
+  processes[51][2] = 7;
+  assert.equal(await read(), null);
+});
 const hypr = {
   HYPRLAND_INSTANCE_SIGNATURE: "test",
   WAYLAND_DISPLAY: "wayland-1",
 };
+test("a remapped Return cannot submit a draft under the redraw exception", async () => {
+  const pid = process.pid + 10;
+  let rows = [];
+  const driver = linux(hypr, async (_, args) => {
+    if (args[1] === "activewindow")
+      return JSON.stringify({ pid, address: "0xabc", xwayland: false });
+    assert.equal(args[1], "binds");
+    return JSON.stringify(rows);
+  });
+  const check = () =>
+    driver.checkUnbound("enter", new AbortController().signal, `${pid}:0xabc`);
+  await check();
+  rows = [{ modmask: 0, key: "Return", dispatcher: "exec" }];
+  await assert.rejects(check(), /target changed/);
+});
+
+test("only native terminal focus consults tmux and a missing helper keeps the full window check", async () => {
+  const window = {
+    pid: process.pid + 10,
+    address: "0xabc",
+    class: "com.mitchellh.ghostty",
+    at: [0, 0],
+    size: [1000, 1000],
+    xwayland: false,
+  };
+  let queries = 0;
+  const driver = linux(hypr, async (file, args) => {
+    if (file === "tmux") {
+      queries++;
+      throw Error("missing helper");
+    }
+    if (args[1] === "activewindow") return JSON.stringify(window);
+    if (args[1] === "monitors")
+      return JSON.stringify([
+        { name: "DP-1", x: 0, y: 0, width: 1000, height: 1000, scale: 1 },
+      ]);
+    assert.fail(args);
+  });
+  const keyboard = () => driver.windowAt(undefined, { keyboard: true });
+  const baseline = await driver.windowAt();
+  assert.ok(baseline?.source);
+  assert.equal(queries, 0);
+  assert.deepEqual(await keyboard(), baseline);
+  assert.equal(queries, 1);
+  window.class = "editor";
+  window.title = "Ghostty - agent";
+  assert.deepEqual(await keyboard(), baseline);
+  assert.equal(queries, 1);
+});
+
 test("only a native X11 session uses the XRandR screen ID conversion", () => {
   const env = { DISPLAY: ":1", XDG_SESSION_TYPE: "x11" };
   assert.equal(linux(env).x11, true);

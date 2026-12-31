@@ -724,7 +724,7 @@ const guard = new Guard({
     let pressed = 0,
       clicked = false,
       touched = false;
-    const spoken = !proposal.shortcut && (await canHearAnswer(proposal.signal));
+    const spoken = await canHearAnswer(proposal.signal);
     const globalKeys = driver.approvalKeys
       ? await driver.approvalKeys(proposal.signal).catch(() => false)
       : !driver.gnome;

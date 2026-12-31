@@ -227,7 +227,7 @@ Check the field before typing again. If a list did not move, check whether you r
 
 ### Reviewing an action
 
-When Opensky asks, check the app and exactly what it will click, type or send. **Allow** covers that one action. You can press it, use the keys shown or say it with the number in the question, such as “Allow 47”. Without the number, “Allow” is enough for anything but paying, deleting, running a command and a shortcut Opensky doesn’t know. The other button, **Stop** or 24 seconds without an answer cancels. Where global shortcuts work, **Esc** cancels too. After a button press it isn’t sure about, Opensky stops rather than click twice.
+When Opensky asks, check the app and exactly what it will click, type or send. **Allow** covers that one action. You can press it, use the keys shown or say it with the number in the question, such as “Allow 47”. You need the number to approve payments, deletions, commands, unknown shortcuts, shortcuts bound in Hyprland and changes in the separate browser by voice. The other button, **Stop** or 24 seconds without an answer cancels. Where global shortcuts work, **Esc** cancels too. After a button press it isn’t sure about, Opensky stops rather than click twice.
 
 **Settings → Ask before** has three choices. **Only when it matters** is the default for new setups. It asks before a step that could pay, send, share, delete, move or record something, or when Opensky can’t tell. **Every click and keystroke** asks before nearly everything. **Never** doesn’t ask. If you had **Every click and keystroke** before 0.9.1, the update moves you to **Only when it matters** once and tells you. Choose it again and it stays. [What it can miss](../SECURITY.md#when-opensky-asks-first)
 

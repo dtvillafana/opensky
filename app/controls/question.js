@@ -173,19 +173,19 @@ function question(
   no = tr(no);
   const say = (number) => tr("Allow {number}", { number });
   // With a number, the question can be answered by voice.
-  const spoken = !shortcut &&
-    number && {
-      yes: tr("Allow"),
-      no,
-      number,
-      // What Whisper gets to know about the answer. It's never the number itself:
-      // after a hint like this, a noise can come back as one of its words.
-      hint: examples
-        .map((n) => say(n) + (/\p{Script=Han}/u.test(say(n)) ? "。" : ". "))
-        .join("")
-        .trim(),
-      strict: !!strict,
-    };
+  const spoken = number && {
+    yes: tr("Allow"),
+    no,
+    number,
+    // What Whisper gets to know about the answer. It's never the number itself:
+    // after a hint like this, a noise can come back as one of its words.
+    hint: examples
+      .map((n) => say(n) + (/\p{Script=Han}/u.test(say(n)) ? "。" : ". "))
+      .join("")
+      .trim(),
+    // Hyprland can bind even a familiar key to a command.
+    strict: !!shortcut || !!strict,
+  };
   const how = spoken
     ? tr("Say “{yes}” or “{no}”", { yes: say(number), no })
     : keys && tr("{keys} allows. Esc cancels.", { keys });

@@ -80,6 +80,10 @@ function desktop(platform, client, extra = {}, wait = async () => {}, app) {
     "./setup-window": {},
     "./presence": {},
     "./linux": { linux: () => driver },
+    "./local-services": {
+      ...require("../app/local-services"),
+      ready: async () => {},
+    },
     "./updates": { Updates: class {} },
     "node:child_process": {
       execFile(file, args, done) {
@@ -109,9 +113,9 @@ function desktop(platform, client, extra = {}, wait = async () => {}, app) {
       reviewing: () => false,
       reviewCount: () => 0,
       patchMatches: (a, b) => a === b,
-      async approve({ step, ...proposal }) {
+      async approve({ step, ...proposal }, tr, options) {
         state.approvals.push(step.action);
-        if (step.action !== "click") await state.onReview?.(proposal);
+        if (step.action !== "click") await state.onReview?.(proposal, options);
         return state.allow ?? true;
       },
     },
@@ -366,10 +370,14 @@ test("Hyprland reviews the discovered destination and never types a workspace ch
     const bound = client.bind("1");
     if (mode === "before review") description = "Switch to Third workspace";
     desk.allow = mode !== "cancel";
-    desk.onReview = (proposal) => {
+    const listening = mode === "allow" || mode === "cancel";
+    if (listening) desk.listen();
+    desk.onReview = (proposal, { listen, globalKeys }) => {
       if (mode !== "ordinary") {
         assert.equal(proposal.direct, true);
         assert.match(proposal.shortcut, /Second Desk/);
+        assert.equal(globalKeys, false);
+        assert.equal(typeof listen, listening ? "function" : "undefined");
       }
       desk.frame++;
       if (mode === "stop") desk.cancel();

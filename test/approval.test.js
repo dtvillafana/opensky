@@ -597,7 +597,7 @@ test("the question names the action and shows the exact words", () => {
   );
 });
 
-test("Hyprland names direct actions and distinguishes a key sent to an opaque binding", () => {
+test("Hyprland requires the spoken number for direct actions and opaque bindings", () => {
   const options = { number: 42, platform: "linux" };
   const proposal = {
     step: press("meta+2"),
@@ -606,11 +606,19 @@ test("Hyprland names direct actions and distinguishes a key sent to an opaque bi
   const direct = question({ ...proposal, direct: true }, tr, options);
   assert.equal(direct.title, "Switch to web workspace?");
   assert.equal(direct.details, "Hyprland · Super + 2");
-  assert.equal(direct.spoken, false);
   const key = question({ ...proposal, shortcut: "Open editor" }, tr, options);
   assert.equal(key.title, "Press Super + 2?");
   assert.equal(key.details, "Hyprland · Open editor");
-  assert.equal(key.spoken, false);
+  for (const { spoken, how } of [direct, key]) {
+    assert.equal(how, "Say “Allow 42” or “Cancel”");
+    assert.equal(spokenAnswer("Allow 42", spoken), true);
+    assert.equal(spokenAnswer("Allow", spoken), null);
+    assert.equal(spokenAnswer("Allow 24", spoken), null);
+    assert.equal(spokenAnswer("Cancel", spoken), false);
+  }
+  const quiet = question(proposal, tr, { keys: "Ctrl + Shift + Enter" });
+  assert(!quiet.spoken);
+  assert.equal(quiet.how, "Ctrl + Shift + Enter allows. Esc cancels.");
 });
 
 test("Page Up and Page Down keep their two-word names in a question", () => {

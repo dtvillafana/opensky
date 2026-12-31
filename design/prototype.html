@@ -3989,6 +3989,16 @@
                   "Saved to " + (mac() ? "Movies" : "Videos"),
                 ),
               ),
+            aworkspace: () =>
+              go(() =>
+                yesno(
+                  "Switch to Work workspace?",
+                  "Hyprland · Super + 2<br>Your AI may see each workspace you switch to.",
+                  "Cancel",
+                  "",
+                  "Switched to Work",
+                ),
+              ),
             apay: () =>
               go(() =>
                 yesno(
@@ -4053,11 +4063,24 @@
         );
       const b1 = (l, a) => `<button class="btn sec" ${a}>${l}</button>`,
         b2 = (l, a) => `<button class="btn pri" ${a}>${l}</button>`;
-      const approval = (h, p, no = "Cancel", pic = "") =>
-        sheet(
+      const approval = (h, p, no = "Cancel", pic = "") => {
+        const category = {
+          approve: "sending and sharing",
+          aclick: "sending and sharing",
+          atype: "typing",
+          arec: "screen recordings",
+          aworkspace: "workspace switches",
+          apay: "payments",
+          adelete: "deletions",
+        }[S.mode];
+        const session = category
+          ? `<button class="btn sec" id="session" style="width:100%;margin-bottom:9px">Allow ${category} this session</button>`
+          : "";
+        return sheet(
           bar("wait", "Waiting for you"),
-          `<b class="sh">${h}</b><p class="sp2">${p}</p>${pic}<div class="two"><button class="btn sec" id="no">${no}</button><button class="btn pri" id="yes">Allow</button></div>${S.voice ? `<div class="hear">${I.mic}Say “Allow 47” or “${no}”</div><button class="proto" id="said" style="margin-top:10px">Mock: say “Allow 47”</button>` : ""}`,
+          `<b class="sh">${h}</b><p class="sp2">${p}</p>${pic}${session}<div class="two"><button class="btn sec" id="no">${no}</button><button class="btn pri" id="yes">Allow</button></div>${S.voice ? `<div class="hear">${I.mic}Say “Allow 47”${category ? ", “Session 47”" : ""} or “${no}”</div><button class="proto" id="said" style="margin-top:10px">Mock: say “Allow 47”</button>` : ""}`,
         );
+      };
       function ask(h, p, no, pic) {
         dock(approval(h, p, no, pic));
         const t = tok;
@@ -4068,6 +4091,7 @@
           };
           $("#no").onclick = f(false);
           $("#yes").onclick = f(true);
+          if ($("#session")) $("#session").onclick = f("session");
           if ($("#said"))
             $("#said").onclick = (e) => {
               e.stopPropagation();
@@ -4092,7 +4116,7 @@
           approve: ["Waiting for you", "#ffc861"],
           blocked: ["Microphone is off", "#ffc861"],
         })[
-          /^a(click|type|rec|pay|delete)$/.test(S.mode)
+          /^a(click|type|rec|pay|delete|workspace)$/.test(S.mode)
             ? "approve"
             : S.mode === "idle" && off("mic")
               ? "blocked"
@@ -5834,6 +5858,13 @@
               () => mode("aclick"),
             ],
             ["ask-type", "Type", "Shows the exact words.", () => mode("atype")],
+            [
+              "ask-workspace",
+              "Switch workspaces",
+              "Allow one workspace switch or all switches this session.",
+              () => mode("aworkspace"),
+              "linux",
+            ],
             [
               "ask-pay",
               "Pay",

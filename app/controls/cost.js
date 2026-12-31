@@ -480,9 +480,9 @@ function content({ role, name }) {
 
 // Returns why this step could cost something, or null if it couldn't. `around` has
 // the names of what's near the button.
-function cost(
+function assessment(
   step,
-  { item: target, around, app, platform = process.platform } = {},
+  { item: target, around, app, binding, platform = process.platform } = {},
 ) {
   const found = [];
   const item = command(target);
@@ -498,10 +498,22 @@ function cost(
   if (action === "press") found.push(key(step, app, platform));
   if (action === "type" && /[\r\n]/.test(step.text))
     found.push(submits(step, app));
-  return (
-    order.find((kind) => found.includes(kind)) ||
-    (found.includes("unknown") ? "unknown" : null)
-  );
+  // Keep every recognized effect in the session key. A declared effect can
+  // change the question's title, but can't hide a different local reason.
+  const reasons = order.filter((kind) => found.includes(kind));
+  const unknown = found.includes("unknown");
+  const kind = reasons[0] ?? (unknown ? "unknown" : null);
+  if (binding) reasons.unshift(binding.category);
+  else if (action === "copy_region") reasons.unshift(action);
+  else if (action === "press" && unknown) reasons.unshift("unknownKey");
+  else if (action === "type" && unknown) reasons.unshift("submit");
+  else if (action.includes("click") && !kind) reasons.push("click");
+  else if (action.includes("click") && kind === "unknown")
+    reasons.push("unknownClick");
+  return { kind, category: reasons.join("+") || action };
+}
+function cost(step, context) {
+  return assessment(step, context).kind;
 }
 
 // A video playing on this computer could say “Allow”. For money, deletion,
@@ -513,4 +525,4 @@ function needsNumber(step, kind) {
     (kind === "unknown" && !step.action.includes("click"))
   );
 }
-module.exports = { cost, effects, named, needsNumber, terminals };
+module.exports = { assessment, cost, effects, named, needsNumber, terminals };

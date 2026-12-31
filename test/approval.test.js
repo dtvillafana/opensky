@@ -621,6 +621,44 @@ test("Hyprland requires the spoken number for direct actions and opaque bindings
   assert.equal(quiet.how, "Ctrl + Shift + Enter allows. Esc cancels.");
 });
 
+test("only an explicit numbered session answer allows later workspace switches", () => {
+  const proposal = {
+    step: press("meta+2"),
+    shortcut: "Switch to Work workspace",
+    direct: true,
+  };
+  const options = { number: 47, platform: "linux" };
+  const once = question(proposal, tr, options);
+  assert(!once.session);
+  assert.equal(spokenAnswer("Session 47", once.spoken), null);
+  const ask = (locale) =>
+    question(
+      { ...proposal, category: "workspace" },
+      (text, values) => translate(locale, text, values),
+      options,
+    );
+  const { session, spoken, how } = ask("en");
+  assert.equal(session, "Allow workspace switches this session");
+  assert.equal(how, "Say “Allow 47”, “Session 47” or “Cancel”");
+  assert.equal(spoken.hint, "Allow 21. Session 35.");
+  assert.equal(spokenAnswer("Allow 47", spoken), true);
+  assert.equal(spokenAnswer("Stop", spoken), false);
+  for (const text of [
+    "Session",
+    "Session 74",
+    "Session 47 and send",
+    "Don't allow session 47",
+  ])
+    assert.equal(spokenAnswer(text, spoken), null);
+  for (const [locale, text] of [
+    ["en", "Session 47."],
+    ["ko", "세션 47"],
+    ["zh-Hans", "会话47"],
+    ["zh-Hant", "工作階段47"],
+  ])
+    assert.equal(spokenAnswer(text, ask(locale).spoken), "session");
+});
+
 test("Page Up and Page Down keep their two-word names in a question", () => {
   const ask = (text, platform) =>
     question({ step: press(text), kind: "unknown" }, tr, { platform }).title;
@@ -748,12 +786,16 @@ test("each question gets a new number that is easy to tell from others", () => {
 });
 
 test("the hint is only for the number, and three wrong ones mean no", async () => {
-  const listen = (texts, strict = true) => {
+  const listen = (texts, strict = true, category) => {
     const answers = [],
       hints = [];
-    const { spoken } = question({ step: click(), kind: "pay", strict }, tr, {
-      number: 47,
-    });
+    const { spoken } = question(
+      { step: click(), kind: "pay", strict, category },
+      tr,
+      {
+        number: 47,
+      },
+    );
     const heard = new Answer({
       rate: 16000,
       words: spoken,
@@ -808,6 +850,16 @@ test("the hint is only for the number, and three wrong ones mean no", async () =
   assert.deepEqual(wrong.answers, []);
   await wrong.say();
   assert.deepEqual(wrong.answers, [false]);
+  const session = listen(["Session 47"], true, "pay");
+  await session.say();
+  assert.deepEqual(session.answers, ["session"]);
+  const mixed = listen(
+    ["Session 46", "Allow 48", ["noise", "Session 49"]],
+    true,
+    "pay",
+  );
+  for (let i = 0; i < 3; i++) await mixed.say();
+  assert.deepEqual(mixed.answers, [false]);
 });
 
 const block = (value) => {
@@ -1030,6 +1082,61 @@ test("the guard asks only for what could cost something", async () => {
   assert(asked[0].strict);
 });
 
+test("each desktop review names its session category, including overlapping effects", async () => {
+  for (const [step, name, category, label] of [
+    [middle, "Search", "click", "clicks"],
+    [middle, "Pay", "pay", "payments"],
+    [
+      { ...middle, effect: "pay" },
+      "Delete",
+      "pay+delete",
+      "payments + deletions",
+    ],
+    [press("enter", "send"), "", "run+send", "commands + sending and sharing"],
+    [press("ctrl+c"), "", "press", "keyboard shortcuts"],
+    [press("meta+2"), "", "unknownKey", "unknown shortcuts"],
+    [{ action: "type", text: "hello" }, "", "type", "typing"],
+    [{ action: "record", seconds: 5 }, "", "record", "screen recordings"],
+    [{ action: "copy_region" }, "", "copy_region", "copying screenshots"],
+  ]) {
+    const { guard, asked } = setup({
+      mode: "all",
+      front: () => terminal,
+      name,
+      allow: false,
+    });
+    await guard.observe("frame");
+    await assert.rejects(
+      guard.before(step, async () => {}),
+      /cancelled/,
+    );
+    assert.equal(asked[0].category, category);
+    const proposal = question(asked[0], tr, { number: 47 });
+    assert.equal(proposal.session, `Allow ${label} this session`);
+    assert.equal(spokenAnswer("Session 47", proposal.spoken), "session");
+    assert.equal(spokenAnswer("Session", proposal.spoken), null);
+  }
+});
+
+test("a remembered category cannot approve a workflow or survive a session change", async () => {
+  const { guard, asked } = setup({ mode: "all", allow: { remember: true } });
+  const run = async (requireReview = false) => {
+    guard.reset();
+    await guard.observe("frame");
+    return guard.before({ ...middle }, async () => {}, { requireReview });
+  };
+  const first = await run();
+  first.remember();
+  assert.equal((await run()).remember, undefined);
+  assert.equal(asked.length, 1);
+  assert.equal((await run(true)).remember, undefined);
+  assert.equal(asked.length, 2);
+  guard.forgetApprovals();
+  first.remember();
+  await run();
+  assert.equal(asked.length, 3);
+});
+
 test("a numbered choice and a saved workflow still ask every time", async () => {
   const { guard, asked } = setup({});
   guard.observation = {
@@ -1054,6 +1161,10 @@ test("a numbered choice and a saved workflow still ask every time", async () => 
     requireReview: true,
   });
   assert.equal(saved.asked.length, 1);
+  for (const proposal of [asked[0], saved.asked[0]]) {
+    assert.equal(proposal.category, null);
+    assert(!question(proposal, tr, { number: 47 }).session);
+  }
 });
 
 test("an answer about one app isn’t used in another", async () => {

@@ -41,6 +41,7 @@ function operation({ dispatcher, arg, description }) {
     const follow = dispatcher === "movetoworkspace";
     return {
       label: `${move ? "Move window" : "Switch"} to ${name} workspace${follow ? " and follow it" : ""}`,
+      category: move ? "windowMove" : "workspace",
       operation: move
         ? `hl.dispatch(hl.dsp.window.move({ ${to}, follow = ${follow} }))`
         : `hl.dispatch(hl.dsp.focus({ ${to} }))`,
@@ -72,6 +73,7 @@ function operation({ dispatcher, arg, description }) {
       : "prev()";
   return {
     label: `${moving ? "Move window" : "Focus"} ${direction}${group || ""}`,
+    category: moving ? "windowMove" : "focus",
     operation: group
       ? `if w.group then hl.dispatch(hl.dsp.group.${cycle}) else ${action} end`
       : action,
@@ -139,6 +141,7 @@ async function bindings(exec, signal) {
       const candidate = {
         label,
         operation: direct?.operation,
+        category: direct?.category ?? "binding",
         id: JSON.stringify([submap, row]),
       };
       active.set(text, usable && !active.has(text) ? candidate : null);

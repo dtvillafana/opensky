@@ -10,6 +10,7 @@ const { keyTaker } = require("./x11-focus");
 const { spareKeys } = require("./x11-keys");
 const { x11Bare } = require("./x11-pointer");
 const { bindings, output } = require("./hyprland");
+const { terminalPrompt } = require("./terminal-prompt");
 
 function run(file, args, stdin, signal) {
   signal?.throwIfAborted();
@@ -315,7 +316,17 @@ function linux(env = process.env, exec = run, keys = spareKeys({ env })) {
     const { pid, address, xwayland } = window ?? {};
     const [x, y, width, height] = [window?.at, window?.size].flat();
     return Number.isSafeInteger(pid) && pid > 0 && known(address)
-      ? { pid, address, xwayland, frame: { x, y, width, height } }
+      ? {
+          pid,
+          address,
+          xwayland,
+          frame: { x, y, width, height },
+          terminal:
+            xwayland === false &&
+            /^(?:com\.mitchellh\.ghostty|ghostty|kitty|alacritty|foot|org\.wezfurlong\.wezterm)$/i.test(
+              window.class,
+            ),
+        }
       : null;
   }
   // The window that had the keyboard before Opensky's. One on another workspace
@@ -388,16 +399,24 @@ function linux(env = process.env, exec = run, keys = spareKeys({ env })) {
   }
   // Which window has the keyboard and where. Hyprland measures it on its own
   // display, and Electron can count in other units there.
-  async function hyprWindowAt(signal, selection) {
+  async function hyprWindowAt(signal, selection, { keyboard = false } = {}) {
     const [window, bounds] = await Promise.all([
       hyprWindow(signal),
       hyprMonitor(signal, selection),
     ]);
     const source = await identity(window, signal);
     const { x, y, width, height } = window?.frame ?? {};
-    return source && [x, y].every(Number.isInteger) && width > 0 && height > 0
-      ? { source, frame: window.frame, bounds }
-      : null;
+    if (
+      !source ||
+      ![x, y].every(Number.isInteger) ||
+      !(width > 0 && height > 0)
+    )
+      return null;
+    const prompt =
+      keyboard &&
+      window.terminal &&
+      (await terminalPrompt(window.pid, exec, signal));
+    return { source, frame: window.frame, bounds, ...(prompt && { prompt }) };
   }
   async function x11Focus(signal) {
     // Ask X for the actual input focus. A window manager's active window

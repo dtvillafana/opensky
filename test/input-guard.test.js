@@ -236,6 +236,18 @@ test("Windows waits for the approval keys to lift before allowing input", async 
   assert.equal(released.elapsed(), 0);
 });
 
+test("Windows waits for Alt only on the session approval shortcut", async () => {
+  const samples = [[13, 16, 17, 18, 0xa4], [18, 0xa4], []];
+  const keys = keySamples(
+    (held, options) =>
+      waitForApprovalRelease(held, { ...options, session: true }),
+    samples,
+  );
+  await keys.run();
+  assert.equal(keys.elapsed(), 24);
+  await assert.rejects(approvalKeys(samples).run(), /You took control/);
+});
+
 test("Windows rejects other input, a fresh modifier or re-pressed Enter during approval", async () => {
   for (const key of [1, 2, 4, 5, 6, 13, 18, 27, 65, 0xa1, 0xa3]) {
     const keys = approvalKeys([[13, 16, 17], [16, 17], [16, 17, key], []]);

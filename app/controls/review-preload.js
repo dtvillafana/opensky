@@ -26,6 +26,15 @@ ipcRenderer.once("proposal", async (_, data) => {
   get("details").hidden = !data.details;
   get("cancel").textContent = data.no;
   get("allow").textContent = data.yes;
+  if (data.session) {
+    const session = get("session");
+    session.textContent = data.session;
+    session.hidden = false;
+    session.onclick = (event) => {
+      if (event.isTrusted && !session.disabled)
+        ipcRenderer.send("opensky:review", "session");
+    };
+  }
   get("stop").setAttribute("aria-label", data.stop);
   get("wave").hidden = !data.spoken;
   if (data.picture) {
@@ -48,6 +57,7 @@ ipcRenderer.once("proposal", async (_, data) => {
     if (text.scrollHeight - text.clientHeight - text.scrollTop > 2) return;
     text.onscroll = null;
     get("allow").disabled = false;
+    if (data.session) get("session").disabled = false;
     get("how").textContent = data.how || "";
     ipcRenderer.send("opensky:read");
   };

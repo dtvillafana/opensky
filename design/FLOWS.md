@@ -189,13 +189,15 @@ Stop works from every state and goes straight to Idle.
 | Send, post or share | Yes | To whom, and the exact words | `ask-send`, `ask-click` |
 | Pay, order or book | Yes. By voice only with the number | The amount first, then who and from what | `ask-pay` |
 | Record the screen | Yes | How long, and that there’s no sound | `ask-record` |
+| Switch workspaces in Hyprland | Yes, until you allow switches for this session | Destination, shortcut and a reminder that your AI may see other workspaces. “Allow 47” is for one switch. “Session 47” covers workspace switches until the session ends. Cancel, timeout or a failed switch grants nothing. | `ask-workspace`, `ask-cancelled`, `ask-timeout` |
 | Type words for someone else to read | Yes, or always with “Every click and keystroke” | The exact words and where | `ask-type` |
 | Replace text, choose an option or click a control in the separate browser | Always. By voice only with the number | Site, control and any named group with the replacement text, chosen option or a local click preview. Cancel leaves the page alone. A changed target or unconfirmed result returns to the bar. | `ask-type`, `ask-click`, `bar-reply` |
 
 | Answer | Then | Screen |
 | --- | --- | --- |
 | **Allow**, by click, keyboard or voice | Does it, then checks that it worked | `bar-working` |
-| The other button | Stops, keeps the work and offers it again | `ask-cancelled` |
+| **Allow … this session** or “Session 47” | After success, later desktop actions in the named category can proceed until Stop or session end. Numbered selections, sensitive workflow steps and separate-browser actions always ask individually. | `ask-workspace`, `ask-type`, `ask-pay` |
+| Cancel or the named refusal | Stops, keeps the work and offers it again | `ask-cancelled` |
 | Nothing for 24 seconds | Cancels, says nothing was sent | `ask-timeout` |
 | Moving the mouse somewhere else | Nothing. The question stays until it’s answered or times out | |
 

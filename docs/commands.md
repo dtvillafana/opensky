@@ -231,7 +231,11 @@ When Opensky asks, check the app and exactly what it will click, type or send. *
 
 **Settings → Ask before** has three choices. **Only when it matters** is the default for new setups. It asks before a step that could pay, send, share, delete, move or record something, or when Opensky can’t tell. **Every click and keystroke** asks before nearly everything. **Never** doesn’t ask. If you had **Every click and keystroke** before 0.9.1, the update moves you to **Only when it matters** once and tells you. Choose it again and it stays. [What it can miss](../SECURITY.md#when-opensky-asks-first)
 
-Numbered selections always ask. Switching to another AI changes **Never** back to **Only when it matters**. Opensky still checks the target and pauses if you take control or an action has no visible effect.
+**Allow … this session** covers the named category across apps and requests. For example, **Allow workspace switches this session** lets you switch to any workspace. Moving a window still asks. For payments, the next amount or recipient can be different. Choose **Allow** to review each payment.
+
+Say “Session 47” using the number on screen, or add Alt (Option on a Mac) to the approval shortcut when available. **Stop** clears all session choices. With voice off, they also expire after 90 seconds idle.
+
+Numbered selections, sensitive workflow steps and actions in the separate browser always ask. Switching to another AI changes **Never** back to **Only when it matters**. Opensky still checks the target and pauses if you take control or an action has no visible effect.
 
 After an input that should affect the screen, Opensky checks for a visible response. For a click with coordinates it checks the area around the click first. If that area stays the same after a second sample, Opensky skips dependent steps and asks the model to inspect the new image. The click can still count if the rest of the window changed and came to rest, such as the display of a calculator or the next month in a calendar. An animation that keeps moving doesn’t count. A changed image alone cannot prove that a payment, save or other operation succeeded. Check the result in the app.
 

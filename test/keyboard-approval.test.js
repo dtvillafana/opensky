@@ -306,6 +306,219 @@ test("Hyprland leaves the parked bar hidden under the approval panel", async () 
   assert.equal(releases.length, 0);
 });
 
+test("a steady terminal input row survives repeated output changes through Enter", async () => {
+  for (const mode of [
+    "send",
+    "draft",
+    "fresh view",
+    "draft changed",
+    "pane",
+    "shell",
+    "edit",
+    "activity",
+    "takeover",
+    "stop",
+    "during typing",
+    "before Enter",
+    "cancel Enter",
+    "edit during Enter",
+    "output only",
+    "no proof",
+    "command",
+    "multiline",
+    "one redraw",
+    "other pane",
+    "switch while sampling",
+    "stop while sampling",
+  ]) {
+    const source = "12:0xabc";
+    let prompt = {
+      id: "pane:1",
+      x: mode === "fresh view" ? 0 : 12,
+      y: 23,
+      top: 0,
+      height: 51,
+      rows: 52,
+      columns: 106,
+      width: 212,
+      left: 106,
+      activity: 123,
+    };
+    let draft = "",
+      image = 0;
+    const frames = new Map();
+    const desk = desktop("linux", null, {
+      hypr: true,
+      async windowAt() {
+        return {
+          source,
+          frame: { x: 0, y: 0, width: 1000, height: 1000 },
+          ...(mode !== "no proof" && prompt && { prompt: { ...prompt } }),
+        };
+      },
+      async monitor() {
+        return { name: "DP-1", x: 0, y: 0, width: 1000, height: 1000 };
+      },
+      cursor: async () => ({ x: 500, y: 500 }),
+    });
+    desk.focus = source;
+    desk.guard.access.focus = async () => null;
+    desk.guard.read = async () => {
+      if (image === 2 && mode === "switch while sampling") prompt.id = "pane:2";
+      if (image === 2 && mode === "stop while sampling") desk.stop();
+      const frame = String(++image);
+      frames.set(frame, draft);
+      return frame;
+    };
+    desk.guard.patchMatches = (a, b, step, area) => {
+      if (a === b || (mode === "one redraw" && a !== "1" && b !== "1"))
+        return true;
+      if (area?.x !== 500 || area.w !== 500) return false;
+      if (area.h > 900) return mode === "other pane";
+      return (
+        area.y > 400 &&
+        area.y < 442 &&
+        area.y + area.h > 461 &&
+        frames.get(a) === frames.get(b)
+      );
+    };
+    desk.guard.leftText = (a, b) => frames.get(a) !== frames.get(b);
+    desk.driver.type = (letter) => {
+      desk.keys.push(letter);
+      if (mode === "during typing") prompt = null;
+      else if (mode !== "output only") {
+        draft += letter;
+        prompt.x++;
+        prompt.activity++;
+        if (mode === "takeover") prompt.x++;
+      }
+    };
+    desk.onReview = () => {
+      if (desk.approvals.length === 1) {
+        if (mode === "pane") prompt.id = "pane:2";
+        if (mode === "shell") prompt = null;
+        if (mode === "edit") draft = "changed";
+        if (mode === "activity") prompt.activity++;
+        if (mode === "stop") desk.stop();
+      } else {
+        if (mode === "before Enter") prompt = null;
+        if (mode === "cancel Enter") desk.allow = false;
+        if (mode === "edit during Enter") draft = "no";
+      }
+    };
+    const frame = await desk.guard.read();
+    desk.guard.saw(frame);
+    const client = desk.here();
+    await client.observe(frame);
+    const text =
+      mode === "command" ? "!ls" : mode === "multiline" ? "hi\n" : "hi";
+    const type = { action: "type", text, effect: "none" };
+    const enter = { action: "press", text: "enter", effect: "send" };
+    const separate = ["fresh view", "draft changed"].includes(mode);
+    let run = client.bind(frame)(
+      separate || mode === "draft" ? [type] : [type, enter],
+    );
+    if (separate) {
+      await run;
+      if (mode === "draft changed") draft = "no";
+      const next = await desk.guard.read();
+      desk.guard.saw(next);
+      await client.observe(next);
+      run = client.bind(next)([enter]);
+    }
+    const submitted = mode === "send" || mode === "fresh view";
+    if (submitted || ["draft", "output only"].includes(mode)) await run;
+    else await assert.rejects(run, /target changed|cancelled|aborted/i, mode);
+    const typed = [
+      "send",
+      "draft",
+      "output only",
+      "before Enter",
+      "cancel Enter",
+      "edit during Enter",
+    ].includes(mode);
+    const partial = mode === "during typing" || mode === "takeover";
+    assert.deepEqual(
+      desk.keys,
+      [
+        ...(typed || separate ? ["h", "i"] : partial ? ["h"] : []),
+        ...(submitted ? [[source, "enter"]] : []),
+      ],
+      mode,
+    );
+    if (submitted) {
+      assert.deepEqual(desk.approvals, ["type", "press"]);
+      assert.ok(image >= 5);
+    }
+  }
+});
+
+test("Hyprland sends Ctrl+Q once while the same terminal keeps redrawing", async () => {
+  for (const mode of [
+    "streaming",
+    "approval",
+    "switch",
+    "resize",
+    "rebind",
+    "stop",
+    "cancel",
+  ]) {
+    const keys = [];
+    const window = {
+      pid: process.pid + 10,
+      address: "0xabcd",
+      at: [0, 0],
+      size: [1000, 1000],
+      xwayland: false,
+    };
+    const rows = [];
+    const driver = linux(
+      { HYPRLAND_INSTANCE_SIGNATURE: "test" },
+      async (file, args) => {
+        if (file === "wtype") return keys.push(args);
+        assert.equal(file, "hyprctl");
+        if (args[1] === "activewindow") return JSON.stringify(window);
+        if (args[1] === "monitors")
+          return JSON.stringify([
+            { name: "DP-1", x: 0, y: 0, width: 1000, height: 1000, scale: 1 },
+          ]);
+        if (args[1] === "cursorpos") return '{"x":500,"y":500}';
+        if (args[1] === "binds") return JSON.stringify(rows);
+        if (args[1] === "submap") return '"default"';
+        assert.fail(args);
+      },
+    );
+    const desk = desktop("linux", null, driver);
+    desk.driver.keyboardTarget = driver.keyboardTarget;
+    desk.driver.press = driver.press;
+    desk.guard.access.focus = async () => null;
+    desk.guard.read = async () => String(++desk.frame);
+    desk.guard.saw("1");
+    const client = desk.here();
+    await client.observe("1");
+    if (mode === "streaming") desk.config.reviewMode = "matters";
+    desk.allow = mode !== "cancel";
+    desk.onReview = () => {
+      if (mode === "switch") window.address = "0xbcde";
+      if (mode === "resize") window.size[0] = 800;
+      if (mode === "rebind")
+        rows.push({ key: "Q", modmask: 4, submap: "", dispatcher: "exec" });
+      if (mode === "stop") desk.stop();
+    };
+    const run = client.bind("1")([
+      { action: "press", text: "ctrl+q", effect: "none" },
+    ]);
+    if (mode === "streaming" || mode === "approval") {
+      await run;
+      assert.deepEqual(keys, [["-M", "ctrl", "-k", "q", "-m", "ctrl"]]);
+    } else {
+      await assert.rejects(run, /cancelled|aborted|target changed/i);
+      assert.deepEqual(keys, []);
+    }
+    assert.deepEqual(desk.approvals, mode === "streaming" ? [] : ["press"]);
+  }
+});
+
 test("Hyprland reviews the discovered destination and never types a workspace chord", async () => {
   for (const mode of [
     "allow",
@@ -401,6 +614,110 @@ test("Hyprland reviews the discovered destination and never types a workspace ch
     assert.deepEqual(desk.approvals, mode === "before review" ? [] : ["press"]);
     assert.deepEqual(desk.keys, []);
   }
+});
+
+test("session approval covers new text, but each effect and action needs its own choice", async () => {
+  const desk = desktop("linux");
+  const run = async (step) => {
+    desk.cancel();
+    desk.guard.saw(String(desk.frame));
+    await desk.act([step]);
+  };
+  desk.driver.type = (text) => {
+    desk.keys.push(text);
+    desk.frame++;
+  };
+  desk.allow = "session";
+  await run(type);
+  desk.allow = false;
+  await run({ ...type, text: "other words" });
+  assert.deepEqual(desk.approvals, ["type"]);
+  for (const effect of ["pay", "delete", "send", "run", "move", "agree"])
+    await assert.rejects(run({ ...type, effect }), /cancelled/);
+  await assert.rejects(run(press), /cancelled/);
+  await assert.rejects(run(click), /cancelled/);
+  desk.allow = "session";
+  await run({ ...type, effect: "send" });
+  desk.allow = false;
+  await run({ ...type, effect: "send", text: "another message" });
+  await assert.rejects(run({ ...type, effect: "run" }), /cancelled/);
+  desk.stop();
+  await assert.rejects(run(type), /cancelled/);
+  await assert.rejects(run({ ...type, effect: "send" }), /cancelled/);
+});
+
+test("session approval follows workspace switches across requests and ends on Stop", async () => {
+  const actions = [];
+  const rows = [
+    { key: "1", dispatcher: "workspace", arg: "1" },
+    { key: "2", dispatcher: "__lua", description: "Switch to Work workspace" },
+    { key: "3", dispatcher: "movetoworkspace", arg: "3" },
+    { key: "4", dispatcher: "movefocus", arg: "l" },
+    { key: "5", dispatcher: "exec", description: "Switch to Work workspace" },
+  ].map((row) => ({ ...row, submap: "", modmask: 64 }));
+  const driver = linux(
+    { HYPRLAND_INSTANCE_SIGNATURE: "test" },
+    async (_, args) => {
+      if (args[1] === "binds") return JSON.stringify(rows);
+      if (args[1] === "submap") return '"default"';
+      if (args[1] === "monitors")
+        return JSON.stringify([
+          { name: "DP-1", x: 0, y: 0, width: 1000, height: 1000, scale: 1 },
+        ]);
+      if (args[1] === "cursorpos") return '{"x":500,"y":500}';
+      if (args[1] === "activewindow")
+        return JSON.stringify({
+          pid: process.pid + 10,
+          address: "0x123",
+          at: [0, 0],
+          size: [1000, 1000],
+          xwayland: false,
+        });
+      assert.equal(args[0], "eval");
+      actions.push(args[1]);
+      desk.frame++;
+      return "ok";
+    },
+  );
+  const desk = desktop("linux", null, driver);
+  desk.driver.keyboardTarget = driver.keyboardTarget;
+  desk.guard.access.focus = async () => null;
+  const offers = [];
+  desk.onReview = (proposal) => offers.push(proposal.category);
+  const run = async (key, effect = "none") => {
+    desk.cancel();
+    desk.guard.saw(String(desk.frame));
+    await desk.act([{ action: "press", text: `meta+${key}`, effect }]);
+  };
+  await run(1);
+  desk.allow = "session";
+  await run(2);
+  assert.deepEqual(offers, ["workspace", "workspace"]);
+  desk.allow = false;
+  await run(1);
+  assert.equal(offers.length, 2);
+  assert.equal(actions.length, 3);
+  assert.match(actions[1], /name:Work/);
+  assert.match(actions[2], /workspace = "1"/);
+  for (const key of [3, 4, 5]) await assert.rejects(run(key), /cancelled/);
+  await assert.rejects(run(2, "run"), /cancelled/);
+  assert.deepEqual(offers.slice(2), [
+    "windowMove",
+    "focus",
+    "binding",
+    "workspace+run",
+  ]);
+  desk.stop();
+  await assert.rejects(run(1), /cancelled/);
+  assert.equal(offers.at(-1), "workspace");
+  // A binding changed during approval. Neither the action nor the grant sticks.
+  desk.onReview = () => (rows[0].arg = "9");
+  desk.allow = "session";
+  await assert.rejects(run(1), /target changed/);
+  desk.allow = false;
+  await assert.rejects(run(2), /cancelled/);
+  assert.equal(actions.length, 3);
+  assert.deepEqual(desk.keys, []);
 });
 
 test("Hyprland follows the focused display and rejects output changes during approval", async () => {

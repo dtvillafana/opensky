@@ -75,7 +75,7 @@ test("the bar receives UI data without the privileged Electron event", () => {
   assert.deepEqual(received, ["status", "Ready"]);
 });
 
-function review(decode, tall = 0) {
+function review(decode, tall = 0, session) {
   const sent = [];
   const handlers = {};
   const elements = { preview: { decode, naturalWidth: 240 } };
@@ -105,6 +105,7 @@ function review(decode, tall = 0) {
     {
       picture: "sample",
       details: "<b>sample</b>",
+      session,
     },
   );
   return { sent, elements, ready, page: (pages) => handlers.page({}, pages) };
@@ -131,6 +132,20 @@ test("approval waits for the preview and ignores synthetic clicks", async () => 
   assert.deepEqual(sent, [["opensky:painted", 180], ["opensky:read"]]);
   elements.allow.onclick({ isTrusted: true });
   assert.deepEqual(sent.at(-1), ["opensky:review", true]);
+});
+
+test("session approval needs a trusted click on an offered option", async () => {
+  const { sent, elements, ready } = review(
+    async () => {},
+    0,
+    "Allow workspace switches this session",
+  );
+  await ready;
+  assert.equal(elements.session.hidden, false);
+  elements.session.onclick({ isTrusted: false });
+  assert.equal(sent.at(-1)[0], "opensky:read");
+  elements.session.onclick({ isTrusted: true });
+  assert.deepEqual(sent.at(-1), ["opensky:review", "session"]);
 });
 
 test("long text has to be read to its end before Allow works", async () => {

@@ -287,6 +287,7 @@ function smallChange(old, current, area, except) {
 let pending,
   counter = 0;
 const shortcut = "CommandOrControl+Shift+Enter";
+const sessionShortcut = "CommandOrControl+Alt+Shift+Enter";
 const width = 352;
 const wait = 24000;
 // A click that was already on its way shouldn't answer a new question.
@@ -376,6 +377,7 @@ function approve(
       },
     });
     let registered = false,
+      sessionRegistered = false,
       ready = 0,
       read = false,
       turned,
@@ -386,13 +388,15 @@ function approve(
       event.senderFrame === panel.webContents.mainFrame;
     const respond = (event, answer) => {
       if (!trusted(event)) return;
-      onClick?.(answer === true);
+      const allow =
+        answer === true || (answer === "session" && !!words.session);
+      onClick?.(allow);
       if (answer === "stop") {
         finish(false, "stop");
         onStop?.();
-      } else if (answer !== true) finish(false, "no");
+      } else if (!allow) finish(false, "no");
       else if (read && performance.now() - ready >= settle)
-        finish(true, "allow");
+        finish(answer, "allow");
     };
     const reached = (event) => {
       if (trusted(event)) read = true;
@@ -412,19 +416,25 @@ function approve(
       onVisible?.(true);
       panel.showInactive();
       ready = performance.now();
+      const keysPressed = (answer) => {
+        if (pending !== panel || signal.aborted) return;
+        onShortcut?.();
+        // In a long text the keys turn the page first. Keys that are held
+        // down repeat, and that never allows what nobody has read.
+        const now = performance.now();
+        const repeats = now - turned < 1000;
+        const early = answer === "session" && now - ready < settle;
+        if (!read || repeats || early) turned = now;
+        if (!read) turn();
+        else if (!repeats && !early) finish(answer, "allow");
+      };
       registered =
         globalKeys &&
-        globalShortcut.register(shortcut, () => {
-          if (pending !== panel || signal.aborted) return;
-          onShortcut?.();
-          // In a long text the keys turn the page first. Keys that are held
-          // down repeat, and that never allows what nobody has read.
-          const now = performance.now();
-          const repeats = now - turned < 1000;
-          if (!read || repeats) turned = now;
-          if (!read) turn();
-          else if (!repeats) finish(true, "allow");
-        });
+        globalShortcut.register(shortcut, () => keysPressed(true));
+      if (globalKeys && words.session)
+        sessionRegistered = globalShortcut.register(sessionShortcut, () =>
+          keysPressed("session"),
+        );
       // Start after the question is on screen, so only what's said from now on
       // can answer it.
       if (listen)
@@ -432,10 +442,12 @@ function approve(
           words: words.spoken,
           answer: (said) => {
             if (pending !== panel) return;
-            if (!said) finish(false, "no");
-            else if (said === "up") turn(-1);
-            else if (said === "down" || !read) turn();
-            else finish(true, "allow");
+            if (said === "up") turn(-1);
+            else if (said === "down") turn();
+            else if (said === true || (said === "session" && words.session)) {
+              if (!read) turn();
+              else finish(said, "allow");
+            } else finish(false, "no");
           },
           level: (value) =>
             panel.isDestroyed() || panel.webContents.send("level", value),
@@ -460,12 +472,13 @@ function approve(
       ipcMain.off("opensky:painted", painted);
       ipcMain.off("opensky:read", reached);
       if (registered) globalShortcut.unregister(shortcut);
+      if (sessionRegistered) globalShortcut.unregister(sessionShortcut);
       voice?.close();
       if (!panel.isDestroyed()) panel.destroy();
       if (ready) onVisible?.(false);
       const allowed = answer && !!ready && !signal.aborted;
       onEnd?.(allowed ? "allow" : why, words);
-      resolve(allowed);
+      resolve(allowed && answer);
     };
     const cancel = () => finish(false);
     pending = panel;

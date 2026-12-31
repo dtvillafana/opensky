@@ -82,6 +82,14 @@ If Opensky is outside your `PATH`, use the absolute path in both bindings. Try t
 
 **Shortcut discovery.** Opensky reads the running compositor’s bindings and current submap for each full view. The model sees chords and filtered descriptions, including workspace names. Keep sensitive details out of labels. Mouse gestures, long presses, ambiguous chords, unsupported key names and inactive submaps are marked unavailable. Review the shortcut and destination before allowing it. For Lua callbacks, labels such as `Switch to web workspace` or `Focus right / cycle group` let Opensky offer that exact compositor operation directly. Other supported bindings use the displayed key combination and retain the screen check.
 
+### Typing while a terminal updates
+
+On Hyprland, focus the empty prompt in your agent’s active tmux pane. For example, ask **“Type ‘Please run the focused tests first’ in the current prompt and press Enter.”** You can leave out Enter to review the draft. Opensky looks for repeated changes in that pane while the cursor and its surrounding rows stay still. The program can draw the prompt anywhere.
+
+This works with full-screen programs that use the terminal’s alternate screen and show a cursor. A single interactive tmux client can be attached directly or through Agent Deck, including split panes. Opensky needs `tmux` on its `PATH`, access to the same tmux server and a native terminal such as Ghostty with one terminal device. Leave the window fully on the shared display. Extra terminal tabs, copy mode or a hidden cursor can prevent recognition.
+
+Use a short message that fits on one line. Wrapped text or characters that take more than one column can pause typing or leave the draft unsent. Messages starting with `!`, `/` or `:`, `@` mentions and multiline text keep the full picture check. If Opensky can’t verify the input area, it uses the usual window check.
+
 ## GNOME on Wayland
 
 Open the AppImage or run `opensky` from the extracted archive. Install the portal dependencies listed above first.

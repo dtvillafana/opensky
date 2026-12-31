@@ -680,7 +680,9 @@ const guard = new Guard({
   },
   windowFrame,
   windowAt: () =>
-    driver.windowAt?.(guard.signal, hyprSelection()).catch(() => null),
+    driver
+      .windowAt?.(guard.signal, hyprSelection(), { keyboard: true })
+      .catch(() => null),
   // Without any window in view, keys can't reach one on another screen.
   anyFrame: () => {
     const frame = topFrame();
@@ -775,11 +777,18 @@ const guard = new Guard({
     if (allowed && pressed && driver.waitForApprovalRelease)
       await waitKeys(driver.waitForApprovalRelease, {
         signal: proposal.signal,
+        session: allowed === "session",
       });
     // The click on Allow belongs to the review. Subsequent input still pauses.
     if (allowed && driver.gnome && !proposal.signal.aborted)
       await driver.reviewed();
-    return allowed && { clicks: +clicked, strokes: pressed };
+    return (
+      allowed && {
+        clicks: +clicked,
+        strokes: pressed,
+        remember: allowed === "session",
+      }
+    );
   },
   clicks: () => driver.clicks?.(),
   strokes: () => driver.strokes?.(),
@@ -899,7 +908,10 @@ async function locked() {
 }
 function goAway(gone) {
   away = gone;
-  if (gone) wake.stop();
+  if (gone) {
+    guard.forgetApprovals();
+    wake.stop();
+  }
   refreshSettings();
 }
 async function awaken() {
@@ -1073,6 +1085,7 @@ function change(name, value) {
   if (["autoListen", "wake"].includes(name) && value && config.voice === false)
     throw Error("Turn on Voice first.");
   write(next);
+  if (name === "reviewMode") guard.forgetApprovals();
   if (name === "oneWindow" || name === "shareControls") request = undefined;
   if (name === "automaticUpdates") updates.schedule(value);
   if (name === "show") applyPresence();
@@ -2227,6 +2240,7 @@ function takeConversation() {
   if (last?.ai === chosenAI() && Date.now() < last.until) return last.past;
 }
 function stop(message = "", { listen = false } = {}) {
+  guard.forgetApprovals();
   const again = listen && goesOn(message);
   const blocked = message && guard.blocked && guard.reason;
   windowOnly.clear();
@@ -2335,6 +2349,7 @@ function finish(message, kind = "done") {
     releaseScreen();
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
+      guard.forgetApprovals();
       live?.close();
       live = null;
     }, 90000);
@@ -3109,6 +3124,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       if (!atApp()) throw Error("Paused · The target changed. Ask again.");
       atApp = null;
     }
+    let sent = 0;
     const checkKeys = async () => {
       const changed = "Paused · The target changed. Ask again.";
       if (
@@ -3131,6 +3147,10 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       )
         throw Error(changed);
       await stays?.();
+      if (before.checkPrompt) {
+        await before.checkPrompt(sent);
+        await check();
+      }
       checkCapture?.();
     };
     // Where the shared pointer was in the picture that the AI saw. It goes there
@@ -3161,6 +3181,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
             background,
             putBack,
             binding,
+            hyprTarget: driver.hypr ? target : undefined,
           });
     if (token !== epoch) throw Error("Cancelled");
     if (windowOnly.active && a === "click" && !before.pressed)
@@ -3219,8 +3240,12 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     };
     starts({ strokes: mac && a === "press" ? 1 : 0 });
     const stays = !localOnly && target ? guard.stays() : null;
+    // Only remember a choice once the reviewed step has gone through.
+    const remember = () => {
+      if (!signal.aborted && token === epoch) before.remember?.();
+    };
     const verify = async () => {
-      if (localOnly) return;
+      if (localOnly) return remember();
       if (token !== epoch) throw Error("Cancelled");
       if (a === "move") return guard.hover(s, before);
       const feedback = await guard.after(s, steps[index + 1], {
@@ -3239,6 +3264,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         still,
       });
       if (feedback) result = [result, feedback].filter(Boolean).join(" ");
+      if (!guard.unverified && !guard.unverifiedClick) remember();
     };
     if (before.pressed) {
       returned = null;
@@ -3267,6 +3293,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         },
       );
       await clipboard.write([new ClipboardItem({ "image/png": image })]);
+      remember();
       result = localOnly ? tr("Screenshot copied") : "Screenshot copied";
       continue;
     }
@@ -3279,6 +3306,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         "Opensky-" + Date.now() + ".webm",
       );
       await fs.promises.writeFile(file, Buffer.from(data));
+      remember();
       result = localOnly
         ? tr(mac ? "Saved to Movies" : "Saved to Videos")
         : "Saved " + path.basename(file);
@@ -3514,6 +3542,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
             target,
             driver.x11 ? checkKeys : check,
           );
+          sent++;
           if (!localOnly && token === epoch)
             live?.typingPause?.(performance.now() - start + gap);
           await delay(gap);
@@ -3711,6 +3740,7 @@ function connect() {
     // before remembering a request, running a workflow or taking a picture.
     workflow: (text) => {
       if (spokenStop(text)) {
+        guard.forgetApprovals();
         if (!interrupted || stopsListening(text)) {
           stop();
           return tr("Stopped");
@@ -3876,7 +3906,10 @@ function connect() {
       }
       // Nothing was asked of it. An answer stays, and the next request
       // connects again.
-      if (live === client) live = null;
+      if (live === client) {
+        guard.forgetApprovals();
+        live = null;
+      }
     },
     status: (text) => {
       // Somebody says something new in a live conversation. There are no words
@@ -4146,6 +4179,7 @@ ipcMain.on("warm", () => {
     const candidate = connect();
     idleTimer = setTimeout(() => {
       if (live === candidate) {
+        guard.forgetApprovals();
         candidate.close();
         live = null;
       }
@@ -4708,6 +4742,7 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  guard.forgetApprovals();
   clearThinkingBar();
   visibility?.cancelFocus?.();
   browser.close();

@@ -3113,6 +3113,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
           requireReview: !!resolveStep,
           background,
           putBack,
+          hyprTarget: driver.hypr ? target : undefined,
         });
     if (token !== epoch) throw Error("Cancelled");
     if (windowOnly.active && a === "click" && !before.pressed)
@@ -3392,6 +3393,8 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       watchPointer(last);
     }
     if (a === "press") {
+      if (before.redrawn && driver.hypr)
+        await driver.checkUnbound(s.text, signal, target);
       await checkKeys();
       // Otherwise our global stop shortcut intercepts Escape before it
       // reaches the active app (e.g. leaving a text box in Excalidraw).

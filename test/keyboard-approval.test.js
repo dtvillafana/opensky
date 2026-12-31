@@ -109,10 +109,10 @@ function desktop(platform, client, extra = {}, wait = async () => {}, app) {
       reviewing: () => false,
       reviewCount: () => 0,
       patchMatches: (a, b) => a === b,
-      async approve({ step }) {
+      async approve({ step, ...proposal }, tr, options) {
         state.approvals.push(step.action);
-        if (step.action !== "click") await state.onReview?.();
-        return true;
+        if (step.action !== "click") await state.onReview?.(proposal, options);
+        return state.allow ?? true;
       },
     },
     "node:timers/promises": {
@@ -291,6 +291,76 @@ function hyprland() {
   const down = () => desk.act([{ action: "press", text: "down" }], true);
   return { desk, win, releases, focus, blur, remap, down };
 }
+
+test("Hyprland sends Ctrl+Q once while the same terminal keeps redrawing", async () => {
+  for (const mode of [
+    "streaming",
+    "approval",
+    "switch",
+    "resize",
+    "rebind",
+    "xwayland",
+    "unknown binding",
+    "stop",
+    "cancel",
+  ]) {
+    const keys = [];
+    const window = {
+      pid: process.pid + 10,
+      address: "0xabcd",
+      at: [0, 0],
+      size: [1000, 1000],
+      xwayland: false,
+    };
+    const rows = [];
+    const driver = linux(
+      { HYPRLAND_INSTANCE_SIGNATURE: "test" },
+      async (file, args) => {
+        if (file === "wtype") return keys.push(args);
+        assert.equal(file, "hyprctl");
+        if (args[1] === "activewindow") return JSON.stringify(window);
+        if (args[1] === "monitors")
+          return JSON.stringify([
+            { name: "DP-1", x: 0, y: 0, width: 1000, height: 1000, scale: 1 },
+          ]);
+        if (args[1] === "cursorpos") return '{"x":500,"y":500}';
+        if (args[1] === "binds") return JSON.stringify(rows);
+        if (args[1] === "submap") return '"default"';
+        assert.fail(args);
+      },
+    );
+    const desk = desktop("linux", null, driver);
+    desk.driver.keyboardTarget = driver.keyboardTarget;
+    desk.driver.press = driver.press;
+    desk.guard.access.focus = async () => null;
+    desk.guard.read = async () => String(++desk.frame);
+    desk.guard.saw("1");
+    const client = desk.here();
+    await client.observe("1");
+    if (mode === "streaming") desk.config.reviewMode = "matters";
+    desk.allow = mode !== "cancel";
+    desk.onReview = () => {
+      if (mode === "switch") window.address = "0xbcde";
+      if (mode === "resize") window.size[0] = 800;
+      if (mode === "rebind")
+        rows.push({ key: "Q", modmask: 4, submap: "", dispatcher: "exec" });
+      if (mode === "xwayland") window.xwayland = true;
+      if (mode === "unknown binding") rows.push(null);
+      if (mode === "stop") desk.stop();
+    };
+    const run = client.bind("1")([
+      { action: "press", text: "ctrl+q", effect: "none" },
+    ]);
+    if (mode === "streaming" || mode === "approval") {
+      await run;
+      assert.deepEqual(keys, [["-M", "ctrl", "-k", "q", "-m", "ctrl"]]);
+    } else {
+      await assert.rejects(run, /cancelled|aborted|target changed/i);
+      assert.deepEqual(keys, []);
+    }
+    assert.deepEqual(desk.approvals, mode === "streaming" ? [] : ["press"]);
+  }
+});
 
 test("Hyprland waits for both a successful release and blur in either order", async () => {
   for (const blurFirst of [false, true]) {

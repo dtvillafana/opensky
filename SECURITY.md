@@ -169,7 +169,11 @@ Before it types on X11 or Hyprland, Opensky asks IBus or Fcitx on this computer 
 
 On X11, Opensky checks keyboard focus before each character and after the last. A key already sent can still reach a newly focused window. The local AT-SPI check counts each control once and ignores inactive, stale or minimized controls. Conflicting focus reports or an incomplete search cause Opensky to compare the whole window or screen. No field contents are read.
 
-Text and most shortcuts are also compared with the picture the decision was based on:
+**Shortcuts while the screen changes.** For an ordinary shortcut such as Ctrl+Q, Opensky can accept new output in the same focused window. The window’s identity and geometry must match, as must any reported focused control. On Hyprland the destination must match the compositor’s window identity, and the window must be native Wayland. Hyprland can’t report clicks or key presses inside that window, so a different terminal tab or pane may still receive the shortcut. Elsewhere Opensky checks for intervening input. Approval and final focus checks still apply.
+
+Before using this exception on Hyprland, Opensky reads `hyprctl -j binds` locally. A matching or ambiguous binding stops the shortcut. No binding data goes to the model.
+
+Text, cut, paste, Enter, unfamiliar or sensitive shortcuts and other actions that depend on the content are compared with the picture the decision was based on:
 
 - **The app says which control has the keyboard.** It must be the same control in the same place, and its part of the screen must look the same. If the app names only the window at first, Opensky asks twice more within a quarter of a second, and still counts anything you did meanwhile. Changes elsewhere, such as a video, a clock or a list of suggestions, don’t pause the step.
 - **The app doesn’t say**, names something as large as a whole page or as small as a cursor, or the answer came late and you did something meanwhile. The whole window must look the same.

@@ -902,6 +902,77 @@ test("when an app doesn't answer on Linux, its window still has to look the same
   }
 });
 
+test("an ordinary shortcut tolerates redraws only with a stable keyboard target", async () => {
+  const chord = { action: "press", text: "ctrl+shift+p" };
+  for (const alter of [
+    null,
+    (desk) => desk.clicks++,
+    (desk) => desk.strokes++,
+    (desk) => (desk.focus = null),
+    (desk) => (desk.focus.window = "other"),
+    (desk) => (desk.focus.frame = places.terminal),
+    (desk) => (desk.focus.field = null),
+    (desk) => (desk.focus.field = { ...address, id: "other" }),
+    (desk) => (desk.focus.field = { ...search, id: address.id }),
+  ]) {
+    const desk = desktop();
+    await desk.look();
+    desk.draw("words", 30);
+    alter?.(desk);
+    const pending = desk.guard.before(chord, fine);
+    if (alter) await assert.rejects(pending, changed);
+    else await pending;
+  }
+});
+
+test("a shortcut redraw exception never covers input that depends on the content", async () => {
+  for (const step of [
+    type,
+    enter,
+    ...[
+      "q",
+      "shift+q",
+      "space",
+      "ctrl+v",
+      "primary+x",
+      "ctrl+enter",
+      "ctrl+delete",
+    ].map((text) => ({ action: "press", text })),
+    { action: "press", text: "ctrl+q", effect: "delete" },
+  ]) {
+    const desk = desktop();
+    await desk.look();
+    desk.draw("words", 30);
+    await assert.rejects(desk.guard.before(step, fine), changed, step.text);
+  }
+});
+
+test("shortcut redraws need the original Hyprland target or a quiet X11 window", async () => {
+  for (const [hyprTarget, quiet, allowed] of [
+    ["42:0xabcd", false, true],
+    ["42:0xdef0", false, false],
+    [undefined, true, true],
+    [undefined, false, false],
+  ]) {
+    const desk = desktop({ focus: null });
+    desk.clicks = desk.strokes = null;
+    desk.window = {
+      source: hyprTarget ? "42:0xabcd" : "42",
+      frame: places.browser,
+    };
+    desk.quiet = () => quiet;
+    await desk.look();
+    desk.draw("video", 20);
+    const result = desk.guard.before(
+      { action: "press", text: "ctrl+q" },
+      fine,
+      { hyprTarget },
+    );
+    if (allowed) await result;
+    else await assert.rejects(result, changed);
+  }
+});
+
 test("a control that is nearly the whole window counts as the window", async () => {
   const page = { id: "page", ...box(0, 100, 1200, 790) };
   const focus = { window: "browser", frame: places.browser, field: page };

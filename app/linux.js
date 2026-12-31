@@ -454,7 +454,45 @@ function linux(env = process.env, exec = run, keys = spareKeys({ env })) {
       : env.WAYLAND_DISPLAY
         ? undefined
         : x11Focus,
-    ...(hypr && { windowAt: hyprWindowAt }),
+    ...(hypr && {
+      windowAt: hyprWindowAt,
+      // A compositor binding can do something unrelated to the focused app.
+      // Reject ambiguous matches, including bindings in other submaps.
+      async checkUnbound(value, signal, expected) {
+        const changed = "Paused · The target changed. Ask again.";
+        const window = await hyprWindow(signal);
+        if (
+          !expected ||
+          target(window) !== expected ||
+          window.xwayland !== false
+        )
+          throw Error(changed);
+        const { mods, key } = chord(value);
+        const bits = { super: 64, ctrl: 4, alt: 8, shift: 1 };
+        const mask = mods.reduce((n, mod) => n | bits[mod], 0);
+        const data = await exec("hyprctl", ["-j", "binds"], undefined, signal);
+        signal.throwIfAborted();
+        let rows;
+        try {
+          rows = JSON.parse(data);
+        } catch {
+          throw Error(changed);
+        }
+        if (
+          !Array.isArray(rows) ||
+          rows.some(
+            (row) =>
+              !Number.isInteger(row?.modmask) ||
+              (row.modmask === mask &&
+                (row.catch_all ||
+                  row.keycode ||
+                  typeof row.key !== "string" ||
+                  normalizeShortcut(row.key) === normalizeShortcut(key))),
+          )
+        )
+          throw Error(changed);
+      },
+    }),
     ...(x11 && {
       windowAt,
       bare: x11Bare({ env }),

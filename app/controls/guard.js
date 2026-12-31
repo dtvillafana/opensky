@@ -57,6 +57,17 @@ function needsReview(step) {
   if (step.action === "press") return !safeKey.test(step.text);
   return ["record", "copy_region", "type"].includes(step.action);
 }
+// A shortcut such as Ctrl+Q addresses the keyboard target even while a
+// terminal is printing. Keep the picture check for text, clipboard edits,
+// submissions, unknown effects and shortcuts handled by the compositor.
+function toleratesRedraw(step, kind) {
+  return (
+    step.action === "press" &&
+    !kind &&
+    /(?:^|\+)(?:ctrl|primary|alt)\+/.test(step.text) &&
+    !/\+(?:v|x|enter|space|backspace|delete)$/.test(step.text)
+  );
+}
 function upToNextLook(steps) {
   const end = nextLook(steps);
   if (end === steps.length) return { steps };
@@ -749,7 +760,7 @@ class Guard {
   async before(
     step,
     check,
-    { requireReview = false, background = false, putBack } = {},
+    { requireReview = false, background = false, putBack, hyprTarget } = {},
   ) {
     const { signal, observation, capture } = this;
     this.cached = null;
@@ -859,6 +870,7 @@ class Guard {
     const near = (other) => item && Math.abs(other.y - item.y) < 300;
     const around = items.filter(near).map(({ name }) => name);
     const kind = review ? cost(step, { item, around, app }) : null;
+    const shortcut = toleratesRedraw(step, kind);
     // Clicking Allow, or pressing its shortcut, is the person's doing too, but
     // it changes nothing else. A long text takes a few presses.
     let allowed;
@@ -944,7 +956,7 @@ class Guard {
           area &&
           !area.field &&
           at.clicks == null &&
-          seen.field &&
+          (seen.field || (shortcut && !hyprTarget)) &&
           !this.patchMatches(frame, now, step, area) &&
           // Once somebody did something, that stays so.
           quiet !== false
@@ -957,6 +969,24 @@ class Guard {
           if (quiet) area = keyArea(seen, at);
         }
         this.aimed = at;
+        // keyArea already rejected a different field or a moved one. If a
+        // field appeared or disappeared, keep the picture check too.
+        // Hyprland has no input counts, but binds dispatch to the same PID
+        // and native window address.
+        if (
+          shortcut &&
+          now &&
+          area &&
+          !this.patchMatches(frame, now, step, area) &&
+          still(seen.frame, at.frame) &&
+          seen.window === at.window &&
+          seen.source === at.source &&
+          (seen.field ? seen.field.id != null && at.field : !at.field) &&
+          (hyprTarget ? seen.source === hyprTarget : !touched || quiet === true)
+        ) {
+          before.redrawn = true;
+          break;
+        }
       }
       const same =
         this.patchMatches(frame, now, step, area) ||
